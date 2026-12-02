@@ -617,7 +617,7 @@ BEGIN
   RETURN jsonb_build_object(
     'classrooms', COALESCE((SELECT jsonb_agg(jsonb_build_object(
       'id', c.id, 'location', c.location, 'batch_name', c.batch_name,
-      'brand_tag', c.brand_tag, 'theme_preset', c.theme_preset,
+      'invite_code', c.invite_code, 'brand_tag', c.brand_tag, 'theme_preset', c.theme_preset,
       'chat_cooldown_sec', c.chat_cooldown_sec, 'force_chat_open', c.force_chat_open,
       'created_at', c.created_at
     ) ORDER BY c.created_at ASC) FROM public.classrooms c), '[]'::jsonb),

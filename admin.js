@@ -287,7 +287,11 @@
           const prev = db.classrooms || [];
           db.classrooms = dash.classrooms.map((c) => {
             const p = prev.find((x) => x.id === c.id);
-            return { ...c, invite_code: (p && p.invite_code) || '', batch_password: (p && p.batch_password) || '' };
+            return {
+              ...c,
+              invite_code: c.invite_code || (p && p.invite_code) || '',
+              batch_password: (p && p.batch_password) || ''
+            };
           });
         }
         if (dash && Array.isArray(dash.teachers)) {
@@ -1479,7 +1483,7 @@
     bBody.innerHTML = db.classrooms.map((c) => `
       <tr>
         <td>${app.esc(c.location)} · ${app.esc(c.batch_name)}</td>
-        <td class="mono-num">${c.invite_code ? `${app.esc(c.invite_code)} / ${app.esc(c.batch_password)}` : 'Protected'}</td>
+        <td class="mono-num">${c.invite_code ? `${app.esc(c.invite_code)} / ${c.batch_password ? app.esc(c.batch_password) : 'Protected'}` : 'Protected'}</td>
         <td>
           <div class="action-btn-group">
             <button type="button" class="btn btn-danger btn-sm" data-delete-batch="${app.esc(c.id)}" ${db.classrooms.length <= 1 ? 'disabled' : ''}>Delete</button>

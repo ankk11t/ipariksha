@@ -657,6 +657,9 @@
     if (badge && pendingAuthUser) {
       badge.textContent = `Signed in as ${pendingAuthUser.full_name}${pendingAuthUser.email ? ` (${pendingAuthUser.email})` : ''}`;
     }
+    if (studentAuthStep === 'batch') {
+      populateLocationAndBatchDropdowns();
+    }
     updateLoginRoleUI();
   }
 
