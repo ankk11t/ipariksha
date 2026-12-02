@@ -379,9 +379,10 @@
   let db = null;
   let session = null;
   let loginRole = 'student';
+  let studentAuthStep = 'account'; // 'account' -> 'batch'
+  let pendingAuthUser = null;
   let batchAccessMethod = 'dropdown';
   let emailAuthMode = 'signin';
-  let pendingOAuthProvider = null;
   let currentView = 'hub';
   let currentTestFilter = 'all';
   let lastChatSentAt = 0;
@@ -639,6 +640,35 @@
     });
   }
 
+  function setStudentAuthStep(step, userObj = null) {
+    studentAuthStep = step === 'batch' ? 'batch' : 'account';
+    if (userObj !== undefined && step === 'batch') {
+      pendingAuthUser = userObj;
+    } else if (step === 'account') {
+      pendingAuthUser = null;
+    }
+
+    const acctEl = document.getElementById('studentAccountStep');
+    const batchEl = document.getElementById('studentBatchStep');
+    if (acctEl) acctEl.classList.toggle('hidden', studentAuthStep === 'batch');
+    if (batchEl) batchEl.classList.toggle('hidden', studentAuthStep !== 'batch');
+
+    const badge = document.getElementById('pendingUserBadge');
+    if (badge && pendingAuthUser) {
+      badge.textContent = `Signed in as ${pendingAuthUser.full_name}${pendingAuthUser.email ? ` (${pendingAuthUser.email})` : ''}`;
+    }
+    updateLoginRoleUI();
+  }
+
+  function showBatchJoinAfterLogin(userObj) {
+    loginRole = 'student';
+    document.getElementById('appShell').classList.add('hidden');
+    document.getElementById('sessionPill').classList.add('hidden');
+    document.getElementById('authGate').classList.remove('hidden');
+    populateLocationAndBatchDropdowns();
+    setStudentAuthStep('batch', userObj);
+  }
+
   function updateLoginRoleUI() {
     const isTeacher = loginRole === 'teacher';
     document.querySelectorAll('[data-login-role]').forEach((btn) => {
@@ -652,13 +682,15 @@
 
     document.getElementById('gateHeading').textContent = isTeacher
       ? 'Teacher Sign In'
-      : 'Sign in to iPariksha';
+      : (studentAuthStep === 'batch' ? 'Join Classroom Batch' : 'Sign in to iPariksha');
     document.getElementById('gateLeadCopy').textContent = isTeacher
       ? 'Enter your teacher passcode.'
-      : 'Choose your batch and sign in.';
+      : (studentAuthStep === 'batch' ? 'Pick a batch or enter a batch code.' : 'Sign in with Google, Apple, or email.');
     document.getElementById('enterClassroomBtn').textContent = isTeacher
       ? 'Sign In to Teacher Studio'
-      : (emailAuthMode === 'signup' ? 'Create Account & Enter Classroom' : 'Sign In & Enter Classroom');
+      : (studentAuthStep === 'batch'
+          ? 'Join Classroom'
+          : (emailAuthMode === 'signup' ? 'Create Account & Continue' : 'Sign In'));
     document.getElementById('authErrorBox').classList.add('hidden');
   }
 
@@ -697,13 +729,13 @@
       });
     });
 
+    document.getElementById('switchLoginAccountBtn')?.addEventListener('click', () => {
+      document.getElementById('batchPasswordInput').value = '';
+      setStudentAuthStep('account');
+    });
+
     document.getElementById('googleSignInBtn').addEventListener('click', () => startOAuthFlow('google'));
     document.getElementById('appleSignInBtn').addEventListener('click', () => startOAuthFlow('apple'));
-
-    document.getElementById('closeOauthPickerBtn').addEventListener('click', () => {
-      document.getElementById('oauthPickerModal').classList.add('hidden');
-    });
-    document.getElementById('oauthPickerForm').addEventListener('submit', completeLocalOAuth);
     document.getElementById('authForm').addEventListener('submit', handleAuthSubmit);
 
     // Master Admin Modal from footer
@@ -718,16 +750,34 @@
     document.getElementById('masterLoginForm').addEventListener('submit', handleMasterLogin);
 
     updateBatchMethodUI();
-    updateLoginRoleUI();
+    setStudentAuthStep('account');
   }
 
-  function handleMasterLogin(e) {
+  async function handleMasterLogin(e) {
     e.preventDefault();
     const entered = document.getElementById('masterPasscodeInput').value.trim();
-    const expected = (db.settings && db.settings.master_passcode) || 'MASTER-2026';
     const errEl = document.getElementById('masterLoginError');
+    errEl.classList.add('hidden');
 
-    if (entered !== expected) {
+    const api = window.iParikshaAdmin;
+    let verified = false;
+    if (api && api.hasLiveConfig() && window.iParikshaSupabase) {
+      try {
+        verified = Boolean(await window.iParikshaSupabase.rpc('verify_master_passcode', { p_passcode: entered }));
+      } catch (err) {
+        if (err && (err.status === 404 || err.code === 'PGRST202')) {
+          const expected = (db.settings && db.settings.master_passcode) || 'MASTER-2026';
+          verified = entered.toUpperCase() === expected.toUpperCase();
+        } else {
+          verified = false;
+        }
+      }
+    } else {
+      const expected = (db.settings && db.settings.master_passcode) || 'MASTER-2026';
+      verified = entered.toUpperCase() === expected.toUpperCase();
+    }
+
+    if (!verified) {
       errEl.textContent = 'Incorrect Master Admin passcode.';
       errEl.classList.remove('hidden');
       return;
@@ -737,8 +787,9 @@
     const firstBatch = db.classrooms[0];
     saveSession({
       provider: 'master',
-      user_id: 'master-admin',
+      user_id: '00000000-0000-0000-0000-000000000001',
       full_name: 'Master Admin',
+      passcode: entered.toUpperCase(),
       role: 'master',
       classroom_id: firstBatch ? firstBatch.id : 'cls-del-a'
     });
@@ -801,83 +852,13 @@
     return cls;
   }
 
-  async function startOAuthFlow(provider) {
-    const cls = await verifyStudentClassroomGate();
-    if (!cls) return;
-
-    const api = window.iParikshaAdmin;
-    if (api && api.hasLiveConfig()) {
-      api.startOAuthLive(provider, cls.id);
+  function startOAuthFlow(provider) {
+    const sb = window.iParikshaSupabase;
+    if (!sb || !sb.isEnabled()) {
+      showAuthError('Connect Supabase in Master Admin → Backend Config to use Google & Apple Sign-In.');
       return;
     }
-
-    pendingOAuthProvider = { provider, classroomId: cls.id, role: 'student' };
-    document.getElementById('oauthPickerTitle').textContent =
-      provider === 'google' ? 'Continue with Google' : 'Continue with Apple';
-    document.getElementById('oauthPickerDesc').textContent =
-      `Signing in to ${cls.location} · ${cls.batch_name} via ${provider === 'google' ? 'Google' : 'Apple'}.`;
-    document.getElementById('oauthFullName').value = 'Aarav Sharma';
-    document.getElementById('oauthEmail').value = provider === 'google' ? 'aarav.sharma@gmail.com' : 'aarav.sharma@icloud.com';
-    document.getElementById('oauthPickerModal').classList.remove('hidden');
-  }
-
-  function completeLocalOAuth(e) {
-    e.preventDefault();
-    if (!pendingOAuthProvider) return;
-
-    const fullName = document.getElementById('oauthFullName').value.trim();
-    const email = document.getElementById('oauthEmail').value.trim().toLowerCase();
-    const classroomId = pendingOAuthProvider.classroomId;
-
-    if (!fullName || !email) return;
-
-    let account = db.accounts.find((a) => a.email === email && a.classroom_id === classroomId);
-    if (!account) {
-      const newId = `stu-${Date.now()}`;
-      account = {
-        id: newId,
-        email,
-        password: null,
-        full_name: fullName,
-        role: 'student',
-        classroom_id: classroomId,
-        provider: pendingOAuthProvider.provider
-      };
-      db.accounts.push(account);
-    }
-
-    let profile = db.profiles.find((p) => p.id === account.id);
-    if (!profile) {
-      profile = {
-        id: account.id,
-        classroom_id: classroomId,
-        email,
-        full_name: fullName,
-        role: 'student',
-        is_banned: false
-      };
-      db.profiles.push(profile);
-    }
-
-    if (profile.is_banned) {
-      document.getElementById('oauthPickerModal').classList.add('hidden');
-      showAuthError('Your account has been restricted by the batch teacher.');
-      return;
-    }
-
-    saveData();
-    saveSession({
-      provider: pendingOAuthProvider.provider,
-      user_id: profile.id,
-      full_name: profile.full_name,
-      email: profile.email || email,
-      role: 'student',
-      classroom_id: classroomId
-    });
-
-    document.getElementById('oauthPickerModal').classList.add('hidden');
-    pendingOAuthProvider = null;
-    enterWorkspace();
+    sb.startOAuth(provider);
   }
 
   async function handleAuthSubmit(e) {
@@ -885,11 +866,11 @@
     const errBox = document.getElementById('authErrorBox');
     errBox.classList.add('hidden');
 
-    // TEACHER LOGIN: ONLY UNIQUE PASSCODE NEEDED
+    // TEACHER LOGIN: UNIQUE PASSCODE
     if (loginRole === 'teacher') {
       const code = document.getElementById('teacherUniquePasscodeInput').value.trim();
       if (!code) {
-        showAuthError('Please enter your unique teacher passcode.');
+        showAuthError('Please enter your teacher passcode.');
         return;
       }
 
@@ -912,11 +893,11 @@
           }
         } catch (_) {}
       }
-      if (!teacher) {
+      if (!teacher && !(api && api.hasLiveConfig())) {
         teacher = db.teachers.find((t) => t.is_active !== false && t.passcode.toUpperCase() === code.toUpperCase());
       }
       if (!teacher) {
-        showAuthError('Invalid teacher passcode. Ask Master Admin to verify your passcode.');
+        showAuthError('Invalid teacher passcode.');
         return;
       }
 
@@ -934,6 +915,7 @@
         user_id: teacher.id,
         full_name: teacher.full_name,
         email: teacher.email || '',
+        passcode: code.toUpperCase(),
         role: 'teacher',
         classroom_id: firstBatchId
       });
@@ -941,42 +923,99 @@
       return;
     }
 
-    // STUDENT EMAIL LOGIN
-    const cls = await verifyStudentClassroomGate();
-    if (!cls) return;
+    const api = window.iParikshaAdmin;
 
+    // STUDENT STEP 2: ALREADY SIGNED IN -> VERIFY & JOIN ANY BATCH
+    if (studentAuthStep === 'batch' && pendingAuthUser) {
+      const cls = await verifyStudentClassroomGate();
+      if (!cls) return;
+
+      if (api && api.hasLiveConfig() && window.iParikshaSupabase && pendingAuthUser.access_token) {
+        try {
+          await window.iParikshaSupabase.upsertStudentProfile({
+            id: pendingAuthUser.user_id,
+            classroom_id: cls.id,
+            email: pendingAuthUser.email || null,
+            full_name: pendingAuthUser.full_name,
+            role: 'student'
+          }, pendingAuthUser.access_token);
+        } catch (err) {
+          showAuthError(err.message || 'Could not join batch.');
+          return;
+        }
+      } else {
+        const acct = db.accounts.find((a) => a.id === pendingAuthUser.user_id);
+        if (acct) acct.classroom_id = cls.id;
+        let prof = db.profiles.find((p) => p.id === pendingAuthUser.user_id);
+        if (prof) {
+          prof.classroom_id = cls.id;
+        } else {
+          db.profiles.push({
+            id: pendingAuthUser.user_id,
+            classroom_id: cls.id,
+            email: pendingAuthUser.email,
+            full_name: pendingAuthUser.full_name,
+            role: 'student',
+            is_banned: false
+          });
+        }
+        saveData();
+      }
+
+      saveSession({
+        provider: pendingAuthUser.provider || 'email',
+        access_token: pendingAuthUser.access_token || null,
+        user_id: pendingAuthUser.user_id,
+        full_name: pendingAuthUser.full_name,
+        email: pendingAuthUser.email || '',
+        role: 'student',
+        classroom_id: cls.id
+      });
+      pendingAuthUser = null;
+      studentAuthStep = 'account';
+      document.getElementById('batchPasswordInput').value = '';
+      enterWorkspace();
+      return;
+    }
+
+    // STUDENT STEP 1: EMAIL LOGIN OR CREATE ACCOUNT FIRST (NO BATCH REQUIRED YET)
     const email = document.getElementById('authEmailInput').value.trim().toLowerCase();
     const password = document.getElementById('authPasswordInput').value;
 
     if (!email || !password) {
-      showAuthError('Please enter your email address and account password.');
+      showAuthError('Please enter your email address and password.');
       return;
     }
 
-    const api = window.iParikshaAdmin;
     if (api && api.hasLiveConfig()) {
       try {
         if (emailAuthMode === 'signin') {
-          await api.signInLive(email, password, cls.id);
+          const res = await api.signInAccountFirstLive(email, password);
+          if (res.needsBatch) {
+            setStudentAuthStep('batch', res.user);
+            return;
+          }
+          enterWorkspace();
         } else {
           const fullName = document.getElementById('accountFullName').value.trim();
           if (!fullName || password.length < 6) {
             showAuthError('Enter your full name and a password of at least 6 characters.');
             return;
           }
-          await api.signUpLive(fullName, email, password, cls.id, 'student');
+          const user = await api.signUpAccountFirstLive(fullName, email, password);
+          setStudentAuthStep('batch', user);
         }
-        enterWorkspace();
       } catch (err) {
         showAuthError(err.message || 'Sign in failed.');
       }
       return;
     }
 
+    // Offline / Disconnected local fallback
     if (emailAuthMode === 'signin') {
-      const account = db.accounts.find((a) => a.email === email && a.classroom_id === cls.id);
+      const account = db.accounts.find((a) => a.email === email);
       if (!account) {
-        showAuthError('No account found for this email in this batch. Switch to "Create Account" to register.');
+        showAuthError('No account found for this email. Switch to "Create Account" to register.');
         return;
       }
       if (account.password && account.password !== password) {
@@ -988,24 +1027,32 @@
         showAuthError('Your account has been restricted by the batch teacher.');
         return;
       }
-      saveSession({
-        provider: 'email',
-        user_id: account.id,
-        full_name: (profile && profile.full_name) || account.full_name,
-        email: (profile && profile.email) || account.email,
-        role: 'student',
-        classroom_id: cls.id
-      });
-      enterWorkspace();
+      if (account.classroom_id && db.classrooms.some((c) => c.id === account.classroom_id)) {
+        saveSession({
+          provider: 'email',
+          user_id: account.id,
+          full_name: (profile && profile.full_name) || account.full_name,
+          email: (profile && profile.email) || account.email,
+          role: 'student',
+          classroom_id: account.classroom_id
+        });
+        enterWorkspace();
+      } else {
+        setStudentAuthStep('batch', {
+          provider: 'email',
+          user_id: account.id,
+          full_name: account.full_name,
+          email: account.email
+        });
+      }
     } else {
       const fullName = document.getElementById('accountFullName').value.trim();
       if (!fullName || password.length < 6) {
         showAuthError('Please enter your full name and a password of at least 6 characters.');
         return;
       }
-      const exists = db.accounts.find((a) => a.email === email && a.classroom_id === cls.id);
-      if (exists) {
-        showAuthError('An account with this email already exists in this batch. Use Email Sign In.');
+      if (db.accounts.some((a) => a.email === email)) {
+        showAuthError('An account with this email already exists. Use Email Sign In.');
         return;
       }
       const newId = `stu-${Date.now()}`;
@@ -1015,27 +1062,16 @@
         password,
         full_name: fullName,
         role: 'student',
-        classroom_id: cls.id,
+        classroom_id: '',
         provider: 'email'
       });
-      db.profiles.push({
-        id: newId,
-        classroom_id: cls.id,
-        email,
-        full_name: fullName,
-        role: 'student',
-        is_banned: false
-      });
       saveData();
-      saveSession({
+      setStudentAuthStep('batch', {
         provider: 'email',
         user_id: newId,
         full_name: fullName,
-        email,
-        role: 'student',
-        classroom_id: cls.id
+        email
       });
-      enterWorkspace();
     }
   }
 
@@ -1096,6 +1132,9 @@
 
     renderAllViews();
     tickClock();
+    if (window.iParikshaAdmin && window.iParikshaAdmin.syncWorkspaceLive) {
+      window.iParikshaAdmin.syncWorkspaceLive().catch(() => {});
+    }
   }
 
   function populateTeacherBatchSwitcher() {
@@ -1116,6 +1155,9 @@
     saveSession(session);
     refreshSessionHeader();
     renderAllViews();
+    if (window.iParikshaAdmin && window.iParikshaAdmin.syncWorkspaceLive) {
+      window.iParikshaAdmin.syncWorkspaceLive().catch(() => {});
+    }
     const cls = currentClassroom();
     if (cls) showToast(`Switched to ${cls.location} · ${cls.batch_name}`);
   }
@@ -1198,6 +1240,7 @@
     document.getElementById('appShell').classList.add('hidden');
     document.getElementById('sessionPill').classList.add('hidden');
     document.getElementById('authGate').classList.remove('hidden');
+    setStudentAuthStep('account');
     populateLocationAndBatchDropdowns();
   }
 
@@ -1278,9 +1321,11 @@
     if (isTeacher) {
       passRow?.classList.add('hidden');
       passcodeRow?.classList.remove('hidden');
+      document.getElementById('profileSwitchBatchBtn')?.classList.add('hidden');
       if (passcodeText) passcodeText.textContent = (record && record.passcode) || '--';
     } else {
       passcodeRow?.classList.add('hidden');
+      document.getElementById('profileSwitchBatchBtn')?.classList.remove('hidden');
       const isEmailAcct = !session.provider || session.provider === 'email';
       passRow?.classList.toggle('hidden', !isEmailAcct);
       if (newPassInput) newPassInput.value = '';
@@ -1587,11 +1632,29 @@
     });
   }
 
-  function submitActiveExam(autoExpired = false) {
+  async function submitActiveExam(autoExpired = false) {
     if (!activeExam) return;
     clearInterval(examInterval);
 
     const asm = activeExam.assessment;
+    const answersCopy = { ...activeExam.answers };
+    const api = window.iParikshaAdmin;
+
+    if (api && api.hasLiveConfig() && window.iParikshaSupabase && session && session.access_token) {
+      try {
+        const res = await window.iParikshaSupabase.rpc(
+          'student_submit_direct',
+          { p_assessment_id: asm.id, p_answers: answersCopy },
+          session.access_token
+        );
+        if (res && Array.isArray(res.questions)) {
+          asm.questions = res.questions;
+        }
+      } catch (err) {
+        showToast(err.message || 'Could not save attempt to Supabase.');
+      }
+    }
+
     let score = 0;
     let maxScore = 0;
     let correctCount = 0;
@@ -1601,7 +1664,7 @@
       const m = q.marks || 4;
       const neg = q.negative ?? 1;
       maxScore += m;
-      const ans = activeExam.answers[q.id];
+      const ans = answersCopy[q.id];
       if (ans !== undefined) {
         if (ans === q.correct_index) {
           score += m;
@@ -1619,7 +1682,7 @@
       classroom_id: session.classroom_id,
       student_id: session.user_id,
       student_name: session.full_name,
-      answers_json: { ...activeExam.answers },
+      answers_json: answersCopy,
       score,
       max_score: maxScore,
       submitted_at: new Date().toISOString()
@@ -1952,6 +2015,11 @@
     input.value = '';
     saveData();
     renderChatAndDoubts();
+
+    const api = window.iParikshaAdmin;
+    if (api && api.hasLiveConfig() && window.iParikshaSupabase && session.access_token) {
+      window.iParikshaSupabase.rpc('student_post_chat', { p_body: text }, session.access_token).catch(() => {});
+    }
   }
 
   function resolveBatchTeacher(classroomId) {
@@ -2029,7 +2097,7 @@
         <div class="doubt-card-head">
           <span class="doubt-card-title">${esc(t.subject)}</span>
           <div class="inline-pair">
-            ${mailHref ? `<a href="${esc(mailHref)}" class="btn btn-ghost btn-sm" title="Send via email app">Email Teacher</a>` : ''}
+            ${mailHref ? `<a href="${esc(mailHref)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm" title="Send via email app">Email Teacher</a>` : ''}
             <span class="badge ${t.status === 'resolved' ? 'badge-open' : 'badge-urgent'}">${esc(t.status)}</span>
           </div>
         </div>
@@ -2066,6 +2134,11 @@
         saveData();
         renderAllViews();
 
+        const api = window.iParikshaAdmin;
+        if (api && api.hasLiveConfig() && window.iParikshaSupabase && session.access_token) {
+          window.iParikshaSupabase.rpc('student_post_doubt', { p_subject: thread.subject, p_body: body, p_thread_id: thread.id }, session.access_token).catch(() => {});
+        }
+
         if (teacherEmail) {
           const sent = await sendDoubtEmailNotification({
             direction: 'student_to_teacher',
@@ -2097,8 +2170,17 @@
     const studentProfile = db.profiles.find((p) => p.id === session.user_id);
     const studentEmail = session.email || (studentProfile && studentProfile.email) || '';
 
+    let newThreadId = `dbt-${Date.now()}`;
+    const api = window.iParikshaAdmin;
+    if (api && api.hasLiveConfig() && window.iParikshaSupabase && session.access_token) {
+      try {
+        const remoteId = await window.iParikshaSupabase.rpc('student_post_doubt', { p_subject: subject, p_body: body, p_thread_id: null }, session.access_token);
+        if (remoteId) newThreadId = remoteId;
+      } catch (_) {}
+    }
+
     db.doubt_threads.unshift({
-      id: `dbt-${Date.now()}`,
+      id: newThreadId,
       classroom_id: session.classroom_id,
       student_id: session.user_id,
       student_name: session.full_name,
@@ -2223,6 +2305,18 @@
     }
 
     document.getElementById('profileSignOutBtn')?.addEventListener('click', leaveWorkspace);
+    document.getElementById('profileSwitchBatchBtn')?.addEventListener('click', () => {
+      if (!session || session.role !== 'student') return;
+      const userObj = {
+        provider: session.provider || 'email',
+        access_token: session.access_token || null,
+        user_id: session.user_id,
+        full_name: session.full_name,
+        email: session.email || ''
+      };
+      saveSession(null);
+      showBatchJoinAfterLogin(userObj);
+    });
 
     document.getElementById('profilePfpInput')?.addEventListener('change', async (e) => {
       const file = e.target.files && e.target.files[0];
@@ -2250,8 +2344,17 @@
         if (p) p.avatar_url = pendingProfileAvatarUrl;
       }
       saveData();
-      if (window.iParikshaSupabase && window.iParikshaSupabase.isEnabled() && session.access_token) {
-        window.iParikshaSupabase.updateUserAvatar(session.user_id, session.role, pendingProfileAvatarUrl, session.access_token).catch(() => {});
+      if (window.iParikshaSupabase && window.iParikshaSupabase.isEnabled()) {
+        if (session.role === 'teacher' && session.passcode) {
+          window.iParikshaSupabase.rpc('teacher_update_profile', {
+            p_passcode: session.passcode,
+            p_full_name: null,
+            p_email: null,
+            p_avatar_url: pendingProfileAvatarUrl
+          }).catch(() => {});
+        } else if (session.access_token) {
+          window.iParikshaSupabase.updateUserAvatar(session.user_id, session.role, pendingProfileAvatarUrl, session.access_token).catch(() => {});
+        }
       }
       pendingProfileAvatarUrl = null;
       renderAllViews();
@@ -2315,13 +2418,22 @@
       }
 
       saveData();
-      if (window.iParikshaSupabase && window.iParikshaSupabase.isEnabled() && session.access_token) {
-        window.iParikshaSupabase.updateUserProfile(
-          session.user_id,
-          session.role,
-          { full_name: nextName, ...(nextEmail ? { email: nextEmail } : {}) },
-          session.access_token
-        ).catch(() => {});
+      if (window.iParikshaSupabase && window.iParikshaSupabase.isEnabled()) {
+        if (session.role === 'teacher' && session.passcode) {
+          window.iParikshaSupabase.rpc('teacher_update_profile', {
+            p_passcode: session.passcode,
+            p_full_name: nextName,
+            p_email: nextEmail,
+            p_avatar_url: null
+          }).catch(() => {});
+        } else if (session.access_token) {
+          window.iParikshaSupabase.updateUserProfile(
+            session.user_id,
+            session.role,
+            { full_name: nextName, ...(nextEmail ? { email: nextEmail } : {}) },
+            session.access_token
+          ).catch(() => {});
+        }
       }
       renderAllViews();
       showToast('Profile updated.');
@@ -2355,6 +2467,8 @@
     sendDoubtEmailNotification,
     renderAllViews,
     enterWorkspace,
+    showBatchJoinAfterLogin,
+    showAuthError,
     switchView,
     showToast,
     esc

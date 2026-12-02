@@ -80,45 +80,12 @@
           </p>
 
           <form id="authForm" class="auth-form" novalidate>
-            <!-- STUDENT PANEL: Step 1 (Batch OR Code) + Step 2 (Google/Apple/Email) -->
+            <!-- STUDENT PANEL: Step 1 (Account Login First) -> Step 2 (Join Batch After Login) -->
             <div id="studentLoginSection">
-              <div class="gate-block">
+              <div class="gate-block" id="studentAccountStep">
                 <div class="gate-block-head">
                   <span class="step-badge">1</span>
-                  <h2>Select Batch</h2>
-                </div>
-
-                <div class="email-mode-row" id="batchMethodToggle" role="tablist" aria-label="Classroom selection method">
-                  <button type="button" class="email-mode-btn active" role="tab" aria-selected="true" data-batch-method="dropdown">Select Classroom Batch</button>
-                  <button type="button" class="email-mode-btn" role="tab" aria-selected="false" data-batch-method="code">Join via Batch Code</button>
-                </div>
-
-                <div class="form-row-2" id="batchDropdownRow">
-                  <div class="field">
-                    <label for="locationSelect">Center Location</label>
-                    <select id="locationSelect"></select>
-                  </div>
-                  <div class="field">
-                    <label for="batchSelect">Classroom Batch</label>
-                    <select id="batchSelect"></select>
-                  </div>
-                </div>
-
-                <div class="field hidden" id="batchCodeOnlyRow">
-                  <label for="batchCodeInput">Batch Code</label>
-                  <input type="text" id="batchCodeInput" class="mono-input" placeholder="e.g. DEL-A-2026" autocomplete="off">
-                </div>
-
-                <div class="field" id="batchPasswordRow">
-                  <label for="batchPasswordInput">Batch Password</label>
-                  <input type="password" id="batchPasswordInput" placeholder="Enter batch password" autocomplete="off">
-                </div>
-              </div>
-
-              <div class="gate-block">
-                <div class="gate-block-head">
-                  <span class="step-badge">2</span>
-                  <h2>Account Login</h2>
+                  <h2>Sign In First</h2>
                 </div>
 
                 <div class="oauth-grid">
@@ -161,6 +128,43 @@
                     <label for="authPasswordInput">Account Password</label>
                     <input type="password" id="authPasswordInput" autocomplete="current-password" placeholder="Enter password">
                   </div>
+                </div>
+              </div>
+
+              <div class="gate-block hidden" id="studentBatchStep">
+                <div class="gate-block-head" style="justify-content: space-between; width: 100%;">
+                  <div class="inline-pair">
+                    <span class="step-badge">2</span>
+                    <h2>Join Any Classroom Batch</h2>
+                  </div>
+                  <button type="button" class="btn btn-ghost btn-sm" id="switchLoginAccountBtn">Use Different Account</button>
+                </div>
+                <p class="field-hint" id="pendingUserBadge">Signed in</p>
+
+                <div class="email-mode-row" id="batchMethodToggle" role="tablist" aria-label="Classroom selection method">
+                  <button type="button" class="email-mode-btn active" role="tab" aria-selected="true" data-batch-method="dropdown">Select Classroom Batch</button>
+                  <button type="button" class="email-mode-btn" role="tab" aria-selected="false" data-batch-method="code">Join via Batch Code</button>
+                </div>
+
+                <div class="form-row-2" id="batchDropdownRow">
+                  <div class="field">
+                    <label for="locationSelect">Center Location</label>
+                    <select id="locationSelect"></select>
+                  </div>
+                  <div class="field">
+                    <label for="batchSelect">Classroom Batch</label>
+                    <select id="batchSelect"></select>
+                  </div>
+                </div>
+
+                <div class="field hidden" id="batchCodeOnlyRow">
+                  <label for="batchCodeInput">Batch Code</label>
+                  <input type="text" id="batchCodeInput" class="mono-input" placeholder="e.g. DEL-A-2026" autocomplete="off">
+                </div>
+
+                <div class="field" id="batchPasswordRow">
+                  <label for="batchPasswordInput">Batch Password</label>
+                  <input type="password" id="batchPasswordInput" placeholder="Enter batch password" autocomplete="off">
                 </div>
               </div>
             </div>
@@ -1097,6 +1101,7 @@
             </div>
             <div class="modal-actions">
               <button type="submit" class="btn btn-primary">Save Changes</button>
+              <button type="button" class="btn btn-secondary hidden" id="profileSwitchBatchBtn">Join / Switch Batch</button>
               <button type="button" class="btn btn-ghost" id="profileSignOutBtn">Sign Out</button>
             </div>
           </form>
@@ -1209,32 +1214,6 @@
         <button type="button" class="btn btn-primary" id="closeResultBtn">Back to Classroom</button>
       </div>
       <div id="resultBreakdownList" class="result-breakdown"></div>
-    </div>
-  </div>
-
-  <!-- =================================================================== -->
-  <!-- SOCIAL SIGN-IN ACCOUNT PICKER MODAL (GOOGLE / APPLE)                -->
-  <!-- =================================================================== -->
-  <div id="oauthPickerModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="oauthPickerTitle">
-    <div class="modal-card">
-      <div class="modal-head">
-        <h2 id="oauthPickerTitle">Continue with Account</h2>
-        <button type="button" class="btn btn-ghost btn-sm" id="closeOauthPickerBtn">Close</button>
-      </div>
-      <p class="modal-copy" id="oauthPickerDesc">Confirm your name and email to continue.</p>
-      <form id="oauthPickerForm" class="auth-form">
-        <div class="field">
-          <label for="oauthFullName">Full Name</label>
-          <input type="text" id="oauthFullName" required>
-        </div>
-        <div class="field">
-          <label for="oauthEmail">Email</label>
-          <input type="email" id="oauthEmail" required>
-        </div>
-        <div class="modal-actions">
-          <button type="submit" class="btn btn-primary btn-full" id="oauthConfirmBtn">Continue to Classroom</button>
-        </div>
-      </form>
     </div>
   </div>
 

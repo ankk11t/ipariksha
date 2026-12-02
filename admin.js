@@ -109,15 +109,8 @@
     }
   }
 
-  function startOAuthLive(provider, classroomId) {
-    const cfg = loadLiveConfig();
-    if (!cfg) return;
-    try {
-      localStorage.setItem(PENDING_OAUTH_KEY, classroomId);
-    } catch (_) {}
-    const base = cfg.supabaseUrl.replace(/\/+$/, '');
-    const redirectTo = encodeURIComponent(window.location.origin + window.location.pathname);
-    window.location.href = `${base}/auth/v1/authorize?provider=${encodeURIComponent(provider)}&redirect_to=${redirectTo}`;
+  function startOAuthLive(provider) {
+    if (sbClient()) sbClient().startOAuth(provider);
   }
 
   async function handleOAuthReturnIfPresent() {
@@ -126,80 +119,95 @@
     const oauthErr = errSearch.get('error_description') || errHash.get('error_description') || errSearch.get('error') || errHash.get('error');
     if (oauthErr) {
       window.history.replaceState(null, '', window.location.pathname);
-      setTimeout(() => window.iParikshaApp?.showToast(oauthErr), 250);
+      setTimeout(() => {
+        window.iParikshaApp?.showAuthError?.(oauthErr);
+        window.iParikshaApp?.showToast?.(oauthErr);
+      }, 200);
       return;
     }
-    if (!hasLiveConfig() || !window.location.hash.includes('access_token=')) return;
+    if (!window.location.hash.includes('access_token=')) return;
     const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
     const token = params.get('access_token');
-    if (!token) return;
+    if (!token || !sbClient()) return;
 
     try {
       const user = await supabaseFetch('/auth/v1/user', {
         headers: { Authorization: `Bearer ${token}` }
       });
-      const pendingClassroomId = localStorage.getItem(PENDING_OAUTH_KEY);
-      localStorage.removeItem(PENDING_OAUTH_KEY);
-
       const profiles = await supabaseFetch(`/rest/v1/profiles?id=eq.${encodeURIComponent(user.id)}&select=*`, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      let profile = profiles[0];
+      const profile = profiles[0];
+      window.history.replaceState(null, '', window.location.pathname);
 
-      if (!profile && pendingClassroomId) {
-        const fullName = (user.user_metadata && (user.user_metadata.full_name || user.user_metadata.name)) || user.email;
-        await supabaseFetch('/rest/v1/profiles', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
-          body: JSON.stringify({
-            id: user.id,
-            classroom_id: pendingClassroomId,
-            full_name: fullName,
-            role: 'student'
-          })
-        });
-        profile = { id: user.id, classroom_id: pendingClassroomId, full_name: fullName, role: 'student', is_banned: false };
+      if (profile && profile.is_banned) {
+        window.iParikshaApp?.showAuthError?.('Your account has been restricted by the batch teacher.');
+        return;
       }
 
-      if (profile && !profile.is_banned) {
-        const db = window.iParikshaApp.getDB();
-        const emailVal = user.email || profile.email || '';
-        const idx = db.profiles.findIndex((p) => p.id === user.id);
-        const merged = { id: user.id, classroom_id: profile.classroom_id, email: emailVal, full_name: profile.full_name, avatar_url: profile.avatar_url || '', role: profile.role, is_banned: false };
-        if (idx >= 0) db.profiles[idx] = { ...db.profiles[idx], ...merged };
-        else db.profiles.push(merged);
-        window.iParikshaApp.saveDB();
+      const fullName = (profile && profile.full_name) || (user.user_metadata && (user.user_metadata.full_name || user.user_metadata.name)) || user.email || 'Student';
+      const emailVal = (profile && profile.email) || user.email || '';
 
-        window.iParikshaApp.setSession({
-          provider: 'oauth',
+      if (!profile || !profile.classroom_id) {
+        window.iParikshaApp?.showBatchJoinAfterLogin({
+          provider: (user.app_metadata && user.app_metadata.provider) || 'oauth',
           access_token: token,
           user_id: user.id,
-          full_name: profile.full_name,
-          email: emailVal,
-          role: profile.role,
-          classroom_id: profile.classroom_id
+          full_name: fullName,
+          email: emailVal
         });
-        window.history.replaceState(null, '', window.location.pathname);
-        window.iParikshaApp.enterWorkspace();
+        return;
       }
-    } catch (_) {}
+
+      const db = window.iParikshaApp.getDB();
+      const idx = db.profiles.findIndex((p) => p.id === user.id);
+      const merged = { id: user.id, classroom_id: profile.classroom_id, email: emailVal, full_name: fullName, avatar_url: profile.avatar_url || '', role: profile.role, is_banned: false };
+      if (idx >= 0) db.profiles[idx] = { ...db.profiles[idx], ...merged };
+      else db.profiles.push(merged);
+      window.iParikshaApp.saveDB();
+
+      window.iParikshaApp.setSession({
+        provider: (user.app_metadata && user.app_metadata.provider) || 'oauth',
+        access_token: token,
+        user_id: user.id,
+        full_name: fullName,
+        email: emailVal,
+        role: profile.role,
+        classroom_id: profile.classroom_id
+      });
+      window.iParikshaApp.enterWorkspace();
+    } catch (err) {
+      window.iParikshaApp?.showAuthError?.(err.message || 'OAuth sign-in failed.');
+    }
   }
 
-  async function signInLive(email, password, selectedClassroomId) {
+  async function signInAccountFirstLive(email, password) {
     const auth = await supabaseFetch('/auth/v1/token?grant_type=password', {
       method: 'POST',
       body: JSON.stringify({ email, password })
     });
     const token = auth.access_token;
     const userId = auth.user && auth.user.id;
+    const metaName = (auth.user && auth.user.user_metadata && auth.user.user_metadata.full_name) || email;
     const profiles = await supabaseFetch(`/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=*`, {
       headers: { Authorization: `Bearer ${token}` }
     });
     const profile = profiles[0];
-    if (!profile) throw new Error('Account profile not found.');
-    if (profile.is_banned) throw new Error('Your account has been restricted from this classroom.');
-    if (profile.classroom_id !== selectedClassroomId) {
-      throw new Error('Your account belongs to a different batch.');
+    if (profile && profile.is_banned) {
+      throw new Error('Your account has been restricted from this classroom.');
+    }
+
+    if (!profile || !profile.classroom_id) {
+      return {
+        needsBatch: true,
+        user: {
+          provider: 'email',
+          access_token: token,
+          user_id: userId,
+          full_name: (profile && profile.full_name) || metaName,
+          email
+        }
+      };
     }
 
     const db = window.iParikshaApp.getDB();
@@ -218,49 +226,100 @@
       role: profile.role,
       classroom_id: profile.classroom_id
     });
+    return { needsBatch: false };
   }
 
-  async function signUpLive(fullName, email, password, selectedClassroomId, role) {
+  async function signUpAccountFirstLive(fullName, email, password) {
     const signup = await supabaseFetch('/auth/v1/signup', {
       method: 'POST',
       body: JSON.stringify({
         email,
         password,
-        data: { full_name: fullName, classroom_id: selectedClassroomId }
+        data: { full_name: fullName }
       })
     });
     if (!signup.access_token) {
-      throw new Error('Account created! Please check your email to confirm before signing in.');
+      throw new Error('Account created! Please confirm your email, then Sign In to join your batch.');
     }
-    const userId = signup.user.id;
-    await supabaseFetch('/rest/v1/profiles', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${signup.access_token}` },
-      body: JSON.stringify({
-        id: userId,
-        classroom_id: selectedClassroomId,
-        email,
-        full_name: fullName,
-        role: role || 'student'
-      })
-    });
-
-    const db = window.iParikshaApp.getDB();
-    const idx = db.profiles.findIndex((p) => p.id === userId);
-    const merged = { id: userId, classroom_id: selectedClassroomId, email, full_name: fullName, avatar_url: '', role: role || 'student', is_banned: false };
-    if (idx >= 0) db.profiles[idx] = { ...db.profiles[idx], ...merged };
-    else db.profiles.push(merged);
-    window.iParikshaApp.saveDB();
-
-    window.iParikshaApp.setSession({
+    return {
       provider: 'email',
       access_token: signup.access_token,
-      user_id: userId,
+      user_id: signup.user.id,
       full_name: fullName,
-      email,
-      role: role || 'student',
-      classroom_id: selectedClassroomId
-    });
+      email
+    };
+  }
+
+  function mergeClassroomSlice(db, cid, slice) {
+    if (!slice) return;
+    const replaceByClassroom = (arr, nextRows) => {
+      if (!Array.isArray(nextRows)) return arr;
+      const kept = (arr || []).filter((x) => x.classroom_id !== cid);
+      return [...nextRows, ...kept];
+    };
+    if (Array.isArray(slice.teachers) && slice.teachers.length) {
+      slice.teachers.forEach((rt) => {
+        const idx = db.teachers.findIndex((t) => t.id === rt.id);
+        if (idx >= 0) db.teachers[idx] = { ...db.teachers[idx], ...rt };
+        else db.teachers.push(rt);
+      });
+    }
+    db.assessments = replaceByClassroom(db.assessments, slice.assessments);
+    db.resources = replaceByClassroom(db.resources, slice.resources);
+    db.notices = replaceByClassroom(db.notices, slice.notices);
+    db.profiles = replaceByClassroom(db.profiles, slice.profiles);
+    db.attempts = replaceByClassroom(db.attempts, slice.attempts);
+    db.doubt_threads = replaceByClassroom(db.doubt_threads, slice.doubt_threads);
+    db.discussion_messages = replaceByClassroom(db.discussion_messages, slice.discussion_messages);
+  }
+
+  async function syncWorkspaceLive() {
+    if (!hasLiveConfig() || !sbClient()) return;
+    const app = window.iParikshaApp;
+    const session = app.getSession();
+    const db = app.getDB();
+    if (!session) return;
+
+    try {
+      if (session.role === 'master' && session.passcode) {
+        const dash = await sbClient().rpc('master_get_dashboard', { p_master_passcode: session.passcode });
+        if (dash && Array.isArray(dash.classrooms)) {
+          const prev = db.classrooms || [];
+          db.classrooms = dash.classrooms.map((c) => {
+            const p = prev.find((x) => x.id === c.id);
+            return { ...c, invite_code: (p && p.invite_code) || '', batch_password: (p && p.batch_password) || '' };
+          });
+        }
+        if (dash && Array.isArray(dash.teachers)) {
+          db.teachers = dash.teachers.map((rt) => {
+            const prev = db.teachers.find((t) => t.id === rt.id);
+            return { ...rt, passcode: (prev && prev.passcode) || 'LOCKED' };
+          });
+        }
+        if (dash && Array.isArray(dash.assessments)) db.assessments = dash.assessments;
+        if (dash && Array.isArray(dash.resources)) db.resources = dash.resources;
+        app.saveDB();
+        app.populateLocationAndBatchDropdowns();
+        app.renderAllViews();
+      } else if (session.role === 'teacher' && session.passcode && session.classroom_id) {
+        const state = await sbClient().rpc('teacher_get_classroom_state', {
+          p_passcode: session.passcode,
+          p_classroom_id: session.classroom_id
+        });
+        mergeClassroomSlice(db, session.classroom_id, state);
+        app.saveDB();
+        app.renderAllViews();
+      } else if (session.role === 'student' && session.access_token && session.classroom_id) {
+        const state = await sbClient().rpc(
+          'student_get_classroom_state',
+          { p_classroom_id: session.classroom_id },
+          session.access_token
+        );
+        mergeClassroomSlice(db, session.classroom_id, state);
+        app.saveDB();
+        app.renderAllViews();
+      }
+    } catch (_) {}
   }
 
   // ------------------------------------------------------------------------
@@ -437,8 +496,12 @@
     });
 
     tbody.querySelectorAll('[data-delete-test]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const id = btn.dataset.deleteTest;
+        const session = app.getSession();
+        if (hasLiveConfig() && sbClient() && session && session.passcode) {
+          await sbClient().rpc('teacher_delete_assessment', { p_passcode: session.passcode, p_assessment_id: id }).catch(() => {});
+        }
         db.assessments = db.assessments.filter((a) => a.id !== id);
         if (editingAssessmentId === id) cancelEditTest();
         app.saveDB();
@@ -666,7 +729,31 @@
       }
     }
 
+    const session = app.getSession();
+    const dbSafePdfUrl = paperPdfUrl && !String(paperPdfUrl).startsWith('blob:') ? paperPdfUrl : '';
+
     if (editingAssessmentId) {
+      if (hasLiveConfig() && sbClient() && session && session.passcode) {
+        try {
+          await sbClient().rpc('teacher_save_assessment', {
+            p_passcode: session.passcode,
+            p_id: editingAssessmentId,
+            p_classroom_id: cls.id,
+            p_title: title,
+            p_subject: subject,
+            p_type: type,
+            p_paper_mode: activePaperMode,
+            p_paper_pdf_url: dbSafePdfUrl,
+            p_paper_pdf_name: paperPdfName || '',
+            p_scheduled_start: new Date(baseStartMs).toISOString(),
+            p_duration_sec: durationSec,
+            p_questions: finalQuestions
+          });
+        } catch (err) {
+          app.showToast(err.message || 'Could not update test in Supabase.');
+          return;
+        }
+      }
       const existing = db.assessments.find((a) => a.id === editingAssessmentId);
       if (existing) {
         existing.title = title;
@@ -694,12 +781,38 @@
       : [cls];
 
     let slotCursorMs = baseStartMs;
-    targets.forEach((targetCls, idx) => {
+    for (let idx = 0; idx < targets.length; idx += 1) {
+      const targetCls = targets[idx];
       const startMs = idx === 0 ? baseStartMs : computeNextFreeSlot(slotCursorMs, durationSec);
       slotCursorMs = startMs + durationSec * 1000 + 5 * 60 * 1000;
+      const isoStart = new Date(startMs).toISOString();
+      let asmId = `asm-${Date.now()}-${idx}`;
+
+      if (hasLiveConfig() && sbClient() && session && session.passcode) {
+        try {
+          const remoteId = await sbClient().rpc('teacher_save_assessment', {
+            p_passcode: session.passcode,
+            p_id: null,
+            p_classroom_id: targetCls.id,
+            p_title: title,
+            p_subject: subject,
+            p_type: type,
+            p_paper_mode: activePaperMode,
+            p_paper_pdf_url: dbSafePdfUrl,
+            p_paper_pdf_name: paperPdfName || '',
+            p_scheduled_start: isoStart,
+            p_duration_sec: durationSec,
+            p_questions: finalQuestions
+          });
+          if (remoteId) asmId = remoteId;
+        } catch (err) {
+          app.showToast(err.message || 'Could not publish test to Supabase.');
+          return;
+        }
+      }
 
       db.assessments.unshift({
-        id: `asm-${Date.now()}-${idx}`,
+        id: asmId,
         classroom_id: targetCls.id,
         title,
         subject,
@@ -707,12 +820,12 @@
         paper_mode: activePaperMode,
         paper_pdf_url: paperPdfUrl,
         paper_pdf_name: paperPdfName,
-        scheduled_start: new Date(startMs).toISOString(),
+        scheduled_start: isoStart,
         duration_sec: durationSec,
         is_published: true,
         questions: finalQuestions.map((q) => ({ ...q, id: `${q.id}-${idx}` }))
       });
-    });
+    }
 
     app.saveDB();
     cancelEditTest();
@@ -777,11 +890,15 @@
     });
 
     tbody.querySelectorAll('[data-save-mat]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const id = btn.dataset.saveMat;
         const inp = document.getElementById(`editMatInput-${id}`);
         const nextTitle = inp ? inp.value.trim() : '';
         if (!nextTitle) return;
+        const session = app.getSession();
+        if (hasLiveConfig() && sbClient() && session && session.passcode) {
+          await sbClient().rpc('teacher_manage_resource', { p_passcode: session.passcode, p_resource_id: id, p_action: 'rename', p_new_title: nextTitle }).catch(() => {});
+        }
         const item = db.resources.find((r) => r.id === id);
         if (item) {
           item.title = nextTitle;
@@ -794,8 +911,12 @@
     });
 
     tbody.querySelectorAll('[data-delete-mat]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const id = btn.dataset.deleteMat;
+        const session = app.getSession();
+        if (hasLiveConfig() && sbClient() && session && session.passcode) {
+          await sbClient().rpc('teacher_manage_resource', { p_passcode: session.passcode, p_resource_id: id, p_action: 'delete' }).catch(() => {});
+        }
         db.resources = db.resources.filter((r) => r.id !== id);
         app.saveDB();
         app.renderAllViews();
@@ -863,10 +984,30 @@
       if (urlPart && urlPart.includes('.')) fileName = urlPart;
     }
 
+    const session = app.getSession();
     const targets = scope === 'all' ? app.getTeacherAllowedClassrooms() : [cls];
-    targets.forEach((targetCls, idx) => {
+    for (let idx = 0; idx < targets.length; idx += 1) {
+      const targetCls = targets[idx];
+      let resId = `res-${Date.now()}-${idx}`;
+      const summary = summaryInput || `Uploaded by teacher for ${targetCls.batch_name}.`;
+      if (hasLiveConfig() && sbClient() && session && session.passcode) {
+        try {
+          const remoteId = await sbClient().rpc('teacher_add_resource', {
+            p_passcode: session.passcode,
+            p_classroom_id: targetCls.id,
+            p_title: title,
+            p_subject: subject,
+            p_category: category,
+            p_file_size_label: sizeLabel,
+            p_summary_text: summary,
+            p_download_url: downloadUrl || '',
+            p_file_name: fileName || ''
+          });
+          if (remoteId) resId = remoteId;
+        } catch (_) {}
+      }
       db.resources.unshift({
-        id: `res-${Date.now()}-${idx}`,
+        id: resId,
         classroom_id: targetCls.id,
         title,
         subject,
@@ -875,9 +1016,9 @@
         blob_url: blobUrl,
         download_url: downloadUrl || '',
         file_name: fileName,
-        summary_text: summaryInput || `Uploaded by teacher for ${targetCls.batch_name}.`
+        summary_text: summary
       });
-    });
+    }
 
     app.saveDB();
     document.getElementById('adminUploadNoteForm').reset();
@@ -893,10 +1034,11 @@
     );
   }
 
-  function handlePostNotice(e) {
+  async function handlePostNotice(e) {
     e.preventDefault();
     const app = window.iParikshaApp;
     const db = app.getDB();
+    const session = app.getSession();
     const cls = app.getCurrentClassroom();
     if (!cls) return;
 
@@ -907,21 +1049,35 @@
     if (!title || !body) return;
 
     const targets = scope === 'all' ? app.getTeacherAllowedClassrooms() : [cls];
-    targets.forEach((targetCls, idx) => {
+    for (let idx = 0; idx < targets.length; idx += 1) {
+      const targetCls = targets[idx];
+      let noticeId = `not-${Date.now()}-${idx}`;
+      if (hasLiveConfig() && sbClient() && session && session.passcode) {
+        try {
+          const remoteId = await sbClient().rpc('teacher_post_notice', {
+            p_passcode: session.passcode,
+            p_classroom_id: targetCls.id,
+            p_title: title,
+            p_body: body,
+            p_is_pinned: isPinned
+          });
+          if (remoteId) noticeId = remoteId;
+        } catch (_) {}
+      }
       if (isPinned) {
         db.notices.forEach((n) => {
           if (n.classroom_id === targetCls.id) n.is_pinned = false;
         });
       }
       db.notices.unshift({
-        id: `not-${Date.now()}-${idx}`,
+        id: noticeId,
         classroom_id: targetCls.id,
         title,
         body,
         is_pinned: isPinned,
         created_at: new Date().toISOString()
       });
-    });
+    }
 
     app.saveDB();
     document.getElementById('adminPostNoticeForm').reset();
@@ -998,12 +1154,16 @@
     });
 
     tbody.querySelectorAll('[data-save-student]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const id = btn.dataset.saveStudent;
+        const session = app.getSession();
         const inp = document.getElementById(`editStuInput-${id}`);
         const newName = inp ? inp.value.trim() : '';
         if (!newName) return;
 
+        if (hasLiveConfig() && sbClient() && session && session.passcode) {
+          await sbClient().rpc('teacher_moderate_student', { p_passcode: session.passcode, p_student_id: id, p_full_name: newName }).catch(() => {});
+        }
         const profile = db.profiles.find((p) => p.id === id);
         if (profile) profile.full_name = newName;
         const account = db.accounts.find((a) => a.id === id);
@@ -1017,10 +1177,14 @@
     });
 
     tbody.querySelectorAll('[data-ban-student]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const st = db.profiles.find((p) => p.id === btn.dataset.banStudent);
         if (!st) return;
         st.is_banned = !st.is_banned;
+        const session = app.getSession();
+        if (hasLiveConfig() && sbClient() && session && session.passcode) {
+          await sbClient().rpc('teacher_moderate_student', { p_passcode: session.passcode, p_student_id: st.id, p_is_banned: st.is_banned }).catch(() => {});
+        }
         app.saveDB();
         renderAdminStudentList();
         app.showToast(`${st.full_name} is now ${st.is_banned ? 'restricted' : 'active'}.`);
@@ -1028,8 +1192,12 @@
     });
 
     tbody.querySelectorAll('[data-remove-student]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const id = btn.dataset.removeStudent;
+        const session = app.getSession();
+        if (hasLiveConfig() && sbClient() && session && session.passcode) {
+          await sbClient().rpc('teacher_moderate_student', { p_passcode: session.passcode, p_student_id: id, p_remove: true }).catch(() => {});
+        }
         db.profiles = db.profiles.filter((p) => p.id !== id);
         db.accounts = db.accounts.filter((a) => a.id !== id);
         app.saveDB();
@@ -1112,7 +1280,7 @@
             <span class="field-hint"> · Student: ${app.esc(t.student_name)}${stuEmail ? ` (${app.esc(stuEmail)})` : ''}</span>
           </div>
           <div class="inline-pair">
-            ${mailHref ? `<a href="${app.esc(mailHref)}" class="btn btn-ghost btn-sm" title="Reply via email app">Email Student</a>` : ''}
+            ${mailHref ? `<a href="${app.esc(mailHref)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm" title="Reply via email app">Email Student</a>` : ''}
             <span class="badge ${t.status === 'resolved' ? 'badge-open' : 'badge-urgent'}">${app.esc(t.status)}</span>
             <button type="button" class="btn btn-ghost btn-sm" data-toggle-doubt="${app.esc(t.id)}">
               ${t.status === 'resolved' ? 'Reopen' : 'Mark Resolved'}
@@ -1135,9 +1303,12 @@
     }).join('') || '<p class="field-hint">No student doubts in this batch yet.</p>';
 
     wrap.querySelectorAll('[data-toggle-doubt]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const thread = db.doubt_threads.find((t) => t.id === btn.dataset.toggleDoubt);
         if (!thread) return;
+        if (hasLiveConfig() && sbClient() && session && session.passcode) {
+          await sbClient().rpc('teacher_toggle_doubt', { p_passcode: session.passcode, p_thread_id: thread.id }).catch(() => {});
+        }
         thread.status = thread.status === 'resolved' ? 'open' : 'resolved';
         app.saveDB();
         renderAdminDoubts();
@@ -1153,6 +1324,9 @@
         if (!body) return;
         const thread = db.doubt_threads.find((t) => t.id === form.dataset.adminReply);
         if (!thread) return;
+        if (hasLiveConfig() && sbClient() && session && session.passcode) {
+          await sbClient().rpc('teacher_reply_doubt', { p_passcode: session.passcode, p_thread_id: thread.id, p_body: body }).catch(() => {});
+        }
         thread.messages.push({
           sender_id: session.user_id,
           sender_name: session.full_name,
@@ -1205,7 +1379,7 @@
     document.getElementById('adminForceChatOpen').checked = Boolean(cls.force_chat_open);
   }
 
-  function handleSaveCustomization(e) {
+  async function handleSaveCustomization(e) {
     e.preventDefault();
     const app = window.iParikshaApp;
     const db = app.getDB();
@@ -1221,6 +1395,19 @@
     if (!loc || !batchName) {
       app.showToast('Center location and batch name are required.');
       return;
+    }
+
+    if (hasLiveConfig() && sbClient() && session.passcode) {
+      await sbClient().rpc('teacher_update_classroom', {
+        p_passcode: session.passcode,
+        p_classroom_id: cls.id,
+        p_location: loc,
+        p_batch_name: batchName,
+        p_brand_tag: brandTag,
+        p_theme_preset: theme,
+        p_cooldown: cls.chat_cooldown_sec,
+        p_force_chat_open: Boolean(cls.force_chat_open)
+      }).catch(() => {});
     }
 
     db.settings = { ...(db.settings || {}), brand_tag: brandTag, theme_preset: theme };
@@ -1275,8 +1462,11 @@
     }).join('') || '<tr><td colspan="4">No teachers configured yet.</td></tr>';
 
     tBody.querySelectorAll('[data-remove-teacher]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const id = btn.dataset.removeTeacher;
+        if (hasLiveConfig() && sbClient() && session && session.passcode) {
+          await sbClient().rpc('master_delete_teacher', { p_master_passcode: session.passcode, p_teacher_id: id }).catch(() => {});
+        }
         db.teachers = db.teachers.filter((t) => t.id !== id);
         app.saveDB();
         renderMasterPanel();
@@ -1299,9 +1489,17 @@
     `).join('');
 
     bBody.querySelectorAll('[data-delete-batch]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         if (db.classrooms.length <= 1) return;
         const cid = btn.dataset.deleteBatch;
+        if (hasLiveConfig() && sbClient() && session && session.passcode) {
+          try {
+            await sbClient().rpc('master_delete_classroom', { p_master_passcode: session.passcode, p_classroom_id: cid });
+          } catch (err) {
+            app.showToast(err.message || 'Could not delete batch in Supabase.');
+            return;
+          }
+        }
         db.classrooms = db.classrooms.filter((c) => c.id !== cid);
         if (session.classroom_id === cid) {
           session.classroom_id = db.classrooms[0].id;
@@ -1333,8 +1531,12 @@
     }).join('') || '<tr><td colspan="4">No scheduled tests or DPPs.</td></tr>';
 
     sBody.querySelectorAll('[data-delete-asm]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        db.assessments = db.assessments.filter((a) => a.id !== btn.dataset.deleteAsm);
+      btn.addEventListener('click', async () => {
+        const asmId = btn.dataset.deleteAsm;
+        if (hasLiveConfig() && sbClient() && session && session.passcode) {
+          await sbClient().rpc('teacher_delete_assessment', { p_passcode: session.passcode, p_assessment_id: asmId }).catch(() => {});
+        }
+        db.assessments = db.assessments.filter((a) => a.id !== asmId);
         app.saveDB();
         app.renderAllViews();
         app.showToast('Scheduled test removed.');
@@ -1390,8 +1592,16 @@
 
       app.bindDownloadButtons(apkBody);
       apkBody.querySelectorAll('[data-delete-apk]').forEach((btn) => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', async () => {
           const t = btn.dataset.deleteApk;
+          const matching = db.resources.filter(
+            (r) => r.title === t && (r.category === 'Android App (APK)' || (r.file_name && r.file_name.toLowerCase().endsWith('.apk')))
+          );
+          if (hasLiveConfig() && sbClient() && session && session.passcode) {
+            for (const m of matching) {
+              await sbClient().rpc('teacher_manage_resource', { p_passcode: session.passcode, p_resource_id: m.id, p_action: 'delete' }).catch(() => {});
+            }
+          }
           db.resources = db.resources.filter(
             (r) => !(r.title === t && (r.category === 'Android App (APK)' || (r.file_name && r.file_name.toLowerCase().endsWith('.apk'))))
           );
@@ -1455,15 +1665,35 @@
     document.getElementById('adminAddStudentForm').addEventListener('submit', handleAddStudent);
     document.getElementById('adminCustomizeForm').addEventListener('submit', handleSaveCustomization);
 
-    document.getElementById('adminBatchCredsForm').addEventListener('submit', (e) => {
+    document.getElementById('adminBatchCredsForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const cls = app.getCurrentClassroom();
+      const session = app.getSession();
       if (!cls) return;
       const newCode = document.getElementById('adminBatchCodeInput').value.trim().toUpperCase();
       const newPass = document.getElementById('adminBatchPasswordInput').value.trim();
       if (!newCode || newPass.length < 4) {
         app.showToast('Batch code and a password of at least 4 characters are required.');
         return;
+      }
+      if (hasLiveConfig() && sbClient() && session && session.passcode) {
+        try {
+          await sbClient().rpc('teacher_update_classroom', {
+            p_passcode: session.passcode,
+            p_classroom_id: cls.id,
+            p_location: cls.location,
+            p_batch_name: cls.batch_name,
+            p_brand_tag: cls.brand_tag || '',
+            p_theme_preset: cls.theme_preset || 'cobalt',
+            p_cooldown: cls.chat_cooldown_sec,
+            p_force_chat_open: Boolean(cls.force_chat_open),
+            p_new_code: newCode,
+            p_new_password: newPass
+          });
+        } catch (err) {
+          app.showToast(err.message || 'Could not update batch access.');
+          return;
+        }
       }
       cls.invite_code = newCode;
       cls.batch_password = newPass;
@@ -1472,29 +1702,47 @@
       app.showToast(`Updated batch access for ${cls.batch_name}.`);
     });
 
-    document.getElementById('saveCooldownBtn').addEventListener('click', () => {
+    document.getElementById('saveCooldownBtn').addEventListener('click', async () => {
       const cls = app.getCurrentClassroom();
+      const session = app.getSession();
       if (!cls) return;
       const val = Math.max(5, Math.min(600, Number(document.getElementById('adminCooldownInput').value) || 60));
+      if (hasLiveConfig() && sbClient() && session && session.passcode) {
+        await sbClient().rpc('teacher_update_classroom', {
+          p_passcode: session.passcode, p_classroom_id: cls.id, p_location: cls.location, p_batch_name: cls.batch_name,
+          p_brand_tag: cls.brand_tag || '', p_theme_preset: cls.theme_preset || 'cobalt', p_cooldown: val, p_force_chat_open: Boolean(cls.force_chat_open)
+        }).catch(() => {});
+      }
       cls.chat_cooldown_sec = val;
       app.saveDB();
       app.renderAllViews();
       app.showToast(`Chat cooldown set to ${val}s.`);
     });
 
-    document.getElementById('adminForceChatOpen').addEventListener('change', (e) => {
+    document.getElementById('adminForceChatOpen').addEventListener('change', async (e) => {
       const cls = app.getCurrentClassroom();
+      const session = app.getSession();
       if (!cls) return;
       cls.force_chat_open = e.target.checked;
+      if (hasLiveConfig() && sbClient() && session && session.passcode) {
+        await sbClient().rpc('teacher_update_classroom', {
+          p_passcode: session.passcode, p_classroom_id: cls.id, p_location: cls.location, p_batch_name: cls.batch_name,
+          p_brand_tag: cls.brand_tag || '', p_theme_preset: cls.theme_preset || 'cobalt', p_cooldown: cls.chat_cooldown_sec, p_force_chat_open: cls.force_chat_open
+        }).catch(() => {});
+      }
       app.saveDB();
       app.renderAllViews();
       app.showToast(cls.force_chat_open ? 'Discussion room opened for this batch.' : 'Discussion room set to scheduled IST hours.');
     });
 
-    document.getElementById('adminWipeChatBtn').addEventListener('click', () => {
+    document.getElementById('adminWipeChatBtn').addEventListener('click', async () => {
       const db = app.getDB();
+      const session = app.getSession();
       const cls = app.getCurrentClassroom();
       if (!cls) return;
+      if (hasLiveConfig() && sbClient() && session && session.passcode) {
+        await sbClient().rpc('teacher_post_chat', { p_passcode: session.passcode, p_classroom_id: cls.id, p_body: '', p_wipe: true }).catch(() => {});
+      }
       db.discussion_messages = db.discussion_messages.filter((m) => m.classroom_id !== cls.id);
       app.saveDB();
       app.renderAllViews();
@@ -1502,9 +1750,10 @@
     });
 
     // Master Admin Listeners
-    document.getElementById('masterAddTeacherForm').addEventListener('submit', (e) => {
+    document.getElementById('masterAddTeacherForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const db = app.getDB();
+      const session = app.getSession();
       const name = document.getElementById('masterTeacherName').value.trim();
       const passcode = document.getElementById('masterTeacherPasscode').value.trim().toUpperCase();
       const email = document.getElementById('masterTeacherEmail').value.trim().toLowerCase();
@@ -1519,23 +1768,44 @@
         return;
       }
 
-      db.teachers.push({
+      let createdTeacher = {
         id: `tch-${Date.now()}`,
         full_name: name,
         email,
         passcode,
         allowed_classroom_ids: scope === 'all' ? 'all' : [scope],
         is_active: true
-      });
+      };
+
+      if (hasLiveConfig() && sbClient() && session && session.passcode) {
+        try {
+          const remote = await sbClient().rpc('master_add_teacher', {
+            p_master_passcode: session.passcode,
+            p_full_name: name,
+            p_email: email,
+            p_passcode: passcode,
+            p_allowed: scope === 'all' ? 'all' : [scope]
+          });
+          if (remote && remote.id) {
+            createdTeacher = { ...remote, passcode };
+          }
+        } catch (err) {
+          app.showToast(err.message || 'Could not add teacher in Supabase.');
+          return;
+        }
+      }
+
+      db.teachers.push(createdTeacher);
       app.saveDB();
       document.getElementById('masterAddTeacherForm').reset();
       renderMasterPanel();
       app.showToast(`Added teacher "${name}" (Passcode: ${passcode}).`);
     });
 
-    document.getElementById('masterCreateBatchForm').addEventListener('submit', (e) => {
+    document.getElementById('masterCreateBatchForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const db = app.getDB();
+      const session = app.getSession();
       const location = document.getElementById('masterBatchLocation').value.trim();
       const batchName = document.getElementById('masterBatchName').value.trim();
       const code = document.getElementById('masterBatchCode').value.trim().toUpperCase();
@@ -1545,12 +1815,12 @@
         app.showToast('Complete all batch fields (password min 4 characters).');
         return;
       }
-      if (db.classrooms.some((c) => c.invite_code.toUpperCase() === code)) {
+      if (db.classrooms.some((c) => c.invite_code && c.invite_code.toUpperCase() === code)) {
         app.showToast('A batch with this batch code already exists.');
         return;
       }
 
-      db.classrooms.push({
+      let createdCls = {
         id: `cls-${Date.now()}`,
         location,
         batch_name: batchName,
@@ -1558,7 +1828,27 @@
         batch_password: pass,
         chat_cooldown_sec: 60,
         force_chat_open: false
-      });
+      };
+
+      if (hasLiveConfig() && sbClient() && session && session.passcode) {
+        try {
+          const remote = await sbClient().rpc('master_create_classroom', {
+            p_master_passcode: session.passcode,
+            p_location: location,
+            p_batch_name: batchName,
+            p_invite_code: code,
+            p_batch_password: pass
+          });
+          if (remote && remote.id) {
+            createdCls = { ...remote, invite_code: code, batch_password: pass };
+          }
+        } catch (err) {
+          app.showToast(err.message || 'Could not create batch in Supabase.');
+          return;
+        }
+      }
+
+      db.classrooms.push(createdCls);
       app.saveDB();
       app.populateLocationAndBatchDropdowns();
       app.renderAllViews();
@@ -1566,13 +1856,27 @@
       app.showToast(`Created batch "${location} · ${batchName}" (${code}).`);
     });
 
-    document.getElementById('masterPasscodeForm').addEventListener('submit', (e) => {
+    document.getElementById('masterPasscodeForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const db = app.getDB();
+      const session = app.getSession();
       const nextCode = document.getElementById('masterNewPasscode').value.trim().toUpperCase();
       if (nextCode.length < 4) {
         app.showToast('Master passcode must be at least 4 characters.');
         return;
+      }
+      if (hasLiveConfig() && sbClient() && session && session.passcode) {
+        try {
+          await sbClient().rpc('master_change_passcode', {
+            p_current: session.passcode,
+            p_next: nextCode
+          });
+          session.passcode = nextCode;
+          app.setSession(session);
+        } catch (err) {
+          app.showToast(err.message || 'Could not update passcode in Supabase.');
+          return;
+        }
       }
       db.settings = { ...(db.settings || {}), master_passcode: nextCode };
       app.saveDB();
@@ -1631,9 +1935,10 @@
     });
 
     // Master Admin Student Apps (APK) Publisher
-    document.getElementById('masterApkForm')?.addEventListener('submit', (e) => {
+    document.getElementById('masterApkForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const db = app.getDB();
+      const session = app.getSession();
       const title = document.getElementById('masterApkTitle').value.trim();
       const subject = document.getElementById('masterApkSubject').value.trim() || 'Android App';
       const scope = document.getElementById('masterApkScope').value;
@@ -1661,9 +1966,27 @@
       }
 
       const targets = scope === 'all' ? db.classrooms : db.classrooms.filter((c) => c.id === scope);
-      targets.forEach((targetCls, idx) => {
+      for (let idx = 0; idx < targets.length; idx += 1) {
+        const targetCls = targets[idx];
+        let resId = `res-apk-${Date.now()}-${idx}`;
+        if (hasLiveConfig() && sbClient() && session && session.passcode) {
+          try {
+            const remoteId = await sbClient().rpc('teacher_add_resource', {
+              p_passcode: session.passcode,
+              p_classroom_id: targetCls.id,
+              p_title: title,
+              p_subject: subject,
+              p_category: 'Android App (APK)',
+              p_file_size_label: sizeLabel,
+              p_summary_text: `Android student app (${title}).`,
+              p_download_url: urlVal || '',
+              p_file_name: fileName
+            });
+            if (remoteId) resId = remoteId;
+          } catch (_) {}
+        }
         db.resources.unshift({
-          id: `res-apk-${Date.now()}-${idx}`,
+          id: resId,
           classroom_id: targetCls.id,
           title,
           subject,
@@ -1674,7 +1997,7 @@
           file_name: fileName,
           summary_text: `Android student app (${title}).`
         });
-      });
+      }
 
       app.saveDB();
       document.getElementById('masterApkForm').reset();
@@ -1785,16 +2108,17 @@
     hasLiveConfig,
     verifyBatchLive,
     syncLiveClassrooms,
+    syncWorkspaceLive,
     startOAuthLive,
-    signInLive,
-    signUpLive,
+    signInAccountFirstLive,
+    signUpAccountFirstLive,
     renderAdminPanel,
     renderMasterPanel
   };
 
-  document.addEventListener('DOMContentLoaded', () => {
+  document.addEventListener('DOMContentLoaded', async () => {
     bindAdminEvents();
-    handleOAuthReturnIfPresent();
-    syncLiveClassrooms();
+    await syncLiveClassrooms();
+    await handleOAuthReturnIfPresent();
   });
 })();

@@ -141,6 +141,26 @@
     return null;
   }
 
+  function rpc(fnName, params = {}, accessToken = null) {
+    const headers = accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
+    return request(`/rest/v1/rpc/${fnName}`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(params)
+    });
+  }
+
+  async function upsertStudentProfile(profileRow, accessToken) {
+    return request('/rest/v1/profiles?on_conflict=id', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Prefer: 'resolution=merge-duplicates,return=representation'
+      },
+      body: JSON.stringify(profileRow)
+    });
+  }
+
   async function signInWithEmail(email, password) {
     return request('/auth/v1/token?grant_type=password', {
       method: 'POST',
@@ -155,12 +175,9 @@
     });
   }
 
-  function startOAuth(provider, classroomId) {
+  function startOAuth(provider) {
     const cfg = loadConfig();
-    if (!cfg || cfg.disabled) return;
-    try {
-      localStorage.setItem(PENDING_OAUTH_KEY, classroomId);
-    } catch (_) {}
+    if (!cfg || cfg.disabled || !cfg.supabaseUrl) return;
     const base = cfg.supabaseUrl.replace(/\/+$/, '');
     const redirectTo = encodeURIComponent(window.location.origin + window.location.pathname);
     window.location.href = `${base}/auth/v1/authorize?provider=${encodeURIComponent(provider)}&redirect_to=${redirectTo}`;
@@ -172,6 +189,7 @@
     saveConfig,
     isEnabled,
     request,
+    rpc,
     checkSchemaReady,
     fetchClassrooms,
     verifyBatchAccess,
@@ -180,6 +198,7 @@
     upsertDeveloperProfile,
     updateUserAvatar,
     updateUserProfile,
+    upsertStudentProfile,
     signInWithEmail,
     signUpWithEmail,
     startOAuth
