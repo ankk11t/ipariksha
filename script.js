@@ -22,8 +22,8 @@
       },
       developer_profile: {
         full_name: 'Ankit',
-        headline: 'Developer · iPariksha',
-        bio: 'Building iPariksha.',
+        headline: 'Developer · SARAS Education',
+        bio: 'Building SARAS Education.',
         avatar_url: '',
         links: [{ label: 'Linktree', url: 'https://linktr.ee/ankk11t' }]
       },
@@ -459,17 +459,21 @@
   }
 
   function applyCustomization() {
+    const cls = currentClassroom();
     const settings = (db && db.settings) || { brand_tag: '', theme_preset: 'cobalt' };
-    if (settings.theme_preset && settings.theme_preset !== 'cobalt') {
-      document.body.setAttribute('data-theme', settings.theme_preset);
+    const activeTheme = (cls && cls.theme_preset) || settings.theme_preset || 'cobalt';
+    const activeTag = (cls && cls.brand_tag) || settings.brand_tag || '';
+
+    if (activeTheme && activeTheme !== 'cobalt') {
+      document.body.setAttribute('data-theme', activeTheme);
     } else {
       document.body.removeAttribute('data-theme');
     }
 
     const tagEl = document.getElementById('brandSubtitleTag');
     if (tagEl) {
-      if (settings.brand_tag && settings.brand_tag.trim()) {
-        tagEl.textContent = settings.brand_tag.trim();
+      if (activeTag && activeTag.trim()) {
+        tagEl.textContent = activeTag.trim();
         tagEl.classList.remove('hidden');
       } else {
         tagEl.textContent = '';
@@ -685,10 +689,10 @@
 
     document.getElementById('gateHeading').textContent = isTeacher
       ? 'Teacher Sign In'
-      : (studentAuthStep === 'batch' ? 'Join Classroom Batch' : 'Sign in to iPariksha');
+      : (studentAuthStep === 'batch' ? 'Join Tuition Batch' : 'Sign in to SARAS Education');
     document.getElementById('gateLeadCopy').textContent = isTeacher
       ? 'Enter your teacher passcode.'
-      : (studentAuthStep === 'batch' ? 'Pick a batch or enter a batch code.' : 'Sign in with Google, Apple, or email.');
+      : (studentAuthStep === 'batch' ? 'Pick your coaching batch or enter your batch code.' : 'Sign in with Google, Apple, or email.');
     document.getElementById('enterClassroomBtn').textContent = isTeacher
       ? 'Sign In to Teacher Studio'
       : (studentAuthStep === 'batch'
@@ -1868,7 +1872,7 @@
         }
 
         const content = [
-          `iPariksha Classroom Study Material`,
+          `SARAS Education Classroom Study Material`,
           `Title: ${note.title}`,
           `Subject: ${note.subject}`,
           `Category: ${note.category || 'Study Notes'}`,
@@ -2025,84 +2029,17 @@
     }
   }
 
-  function resolveBatchTeacher(classroomId) {
-    const matches = (db.teachers || []).filter(
-      (t) => t.is_active !== false && (t.allowed_classroom_ids === 'all' || (Array.isArray(t.allowed_classroom_ids) && t.allowed_classroom_ids.includes(classroomId)))
-    );
-    return matches.find((t) => t.email && t.email.trim()) || matches[0] || null;
-  }
-
-  function resolveStudentEmail(thread) {
-    if (thread && thread.student_email) return thread.student_email.trim();
-    const prof = (db.profiles || []).find((p) => p.id === (thread && thread.student_id));
-    if (prof && prof.email) return prof.email.trim();
-    const acct = (db.accounts || []).find((a) => a.id === (thread && thread.student_id));
-    return (acct && acct.email ? acct.email.trim() : '');
-  }
-
-  function buildMailtoUrl(toEmail, subject, body) {
-    if (!toEmail) return '';
-    return `mailto:${encodeURIComponent(toEmail)}?subject=${encodeURIComponent(subject || '')}&body=${encodeURIComponent(body || '')}`;
-  }
-
-  async function sendDoubtEmailNotification(payload) {
-    if (!payload || !payload.toEmail) {
-      return { ok: false, reason: 'missing_email' };
-    }
-    const webhook = (db.settings && db.settings.doubt_webhook_url) || '';
-    const endpoint = webhook.trim() || '/api/send-doubt-email';
-    try {
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      const data = await res.json().catch(() => ({}));
-      return { ok: Boolean(res.ok && data.ok !== false), ...data };
-    } catch (_) {
-      return { ok: false, reason: 'offline_or_static' };
-    }
-  }
-
   function renderStudentDoubtInbox() {
     const cid = session.classroom_id;
-    const cls = currentClassroom();
-    const batchTeacher = resolveBatchTeacher(cid);
-    const teacherEmail = (batchTeacher && batchTeacher.email) || '';
-    const studentProfile = db.profiles.find((p) => p.id === session.user_id);
-    const studentEmail = session.email || (studentProfile && studentProfile.email) || '';
-
-    const recipientHint = document.getElementById('doubtRecipientHint');
-    if (recipientHint) {
-      if (teacherEmail) {
-        recipientHint.textContent = studentEmail
-          ? `Emails notify ${batchTeacher.full_name} (${teacherEmail}).`
-          : `Emails notify ${batchTeacher.full_name} (${teacherEmail}). Add your email in Profile to receive replies.`;
-      } else {
-        recipientHint.textContent = 'Only visible to you and your batch teacher.';
-      }
-    }
-
     const threads = db.doubt_threads.filter(
       (d) => d.classroom_id === cid && (session.role !== 'student' || d.student_id === session.user_id)
     );
     const wrap = document.getElementById('studentDoubtThreads');
-    wrap.innerHTML = threads.map((t) => {
-      const mailHref = teacherEmail
-        ? buildMailtoUrl(
-            teacherEmail,
-            `[iPariksha Doubt] ${t.subject}`,
-            t.messages.map((m) => `${m.sender_name}: ${m.body}`).join('\n')
-          )
-        : '';
-      return `
+    wrap.innerHTML = threads.map((t) => `
       <article class="doubt-card">
         <div class="doubt-card-head">
           <span class="doubt-card-title">${esc(t.subject)}</span>
-          <div class="inline-pair">
-            ${mailHref ? `<a href="${esc(mailHref)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm" title="Send via email app">Email Teacher</a>` : ''}
-            <span class="badge ${t.status === 'resolved' ? 'badge-open' : 'badge-urgent'}">${esc(t.status)}</span>
-          </div>
+          <span class="badge ${t.status === 'resolved' ? 'badge-open' : 'badge-urgent'}">${esc(t.status)}</span>
         </div>
         <div class="doubt-msgs">
           ${t.messages.map((m) => `
@@ -2116,8 +2053,7 @@
           <button type="submit" class="btn btn-secondary btn-sm">Reply</button>
         </form>
       </article>
-    `;
-    }).join('') || '<p class="field-hint">No private doubt threads yet. Ask a question above.</p>';
+    `).join('') || '<p class="field-hint">No private doubt threads yet. Ask a question above.</p>';
 
     wrap.querySelectorAll('[data-reply-doubt]').forEach((form) => {
       form.addEventListener('submit', async (ev) => {
@@ -2141,22 +2077,7 @@
         if (api && api.hasLiveConfig() && window.iParikshaSupabase && session.access_token) {
           window.iParikshaSupabase.rpc('student_post_doubt', { p_subject: thread.subject, p_body: body, p_thread_id: thread.id }, session.access_token).catch(() => {});
         }
-
-        if (teacherEmail) {
-          const sent = await sendDoubtEmailNotification({
-            direction: 'student_to_teacher',
-            toEmail: teacherEmail,
-            replyToEmail: studentEmail,
-            senderName: session.full_name,
-            recipientName: batchTeacher.full_name,
-            batchLabel: cls ? `${cls.location} · ${cls.batch_name}` : 'Classroom',
-            subject: thread.subject,
-            body
-          });
-          showToast(sent.ok ? `Reply sent & emailed to ${teacherEmail}.` : 'Reply sent to teacher inbox.');
-        } else {
-          showToast('Reply sent to teacher inbox.');
-        }
+        showToast('Reply sent.');
       });
     });
   }
@@ -2166,12 +2087,6 @@
     const subject = document.getElementById('doubtSubjectInput').value.trim();
     const body = document.getElementById('doubtBodyInput').value.trim();
     if (!subject || !body) return;
-
-    const cls = currentClassroom();
-    const batchTeacher = resolveBatchTeacher(session.classroom_id);
-    const teacherEmail = (batchTeacher && batchTeacher.email) || '';
-    const studentProfile = db.profiles.find((p) => p.id === session.user_id);
-    const studentEmail = session.email || (studentProfile && studentProfile.email) || '';
 
     let newThreadId = `dbt-${Date.now()}`;
     const api = window.iParikshaAdmin;
@@ -2187,7 +2102,6 @@
       classroom_id: session.classroom_id,
       student_id: session.user_id,
       student_name: session.full_name,
-      student_email: studentEmail,
       subject,
       status: 'open',
       messages: [
@@ -2204,22 +2118,7 @@
     document.getElementById('doubtBodyInput').value = '';
     saveData();
     renderAllViews();
-
-    if (teacherEmail) {
-      const sent = await sendDoubtEmailNotification({
-        direction: 'student_to_teacher',
-        toEmail: teacherEmail,
-        replyToEmail: studentEmail,
-        senderName: session.full_name,
-        recipientName: batchTeacher.full_name,
-        batchLabel: cls ? `${cls.location} · ${cls.batch_name}` : 'Classroom',
-        subject,
-        body
-      });
-      showToast(sent.ok ? `Doubt submitted & emailed to ${teacherEmail}.` : `Doubt submitted to ${batchTeacher.full_name}.`);
-    } else {
-      showToast('Private doubt submitted to your batch teacher.');
-    }
+    showToast('Doubt sent to your teacher.');
   }
 
   function bindEvents() {
@@ -2464,10 +2363,6 @@
     formatScheduleWindow,
     compressTinyAvatar,
     getAvatarUrlForUser,
-    resolveBatchTeacher,
-    resolveStudentEmail,
-    buildMailtoUrl,
-    sendDoubtEmailNotification,
     renderAllViews,
     enterWorkspace,
     showBatchJoinAfterLogin,

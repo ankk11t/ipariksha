@@ -1,5 +1,5 @@
 -- ============================================================================
--- iPariksha · High-Capacity Classroom Platform v2 — Supabase PostgreSQL Setup
+-- SARAS Education · High-Capacity Classroom Platform — Supabase PostgreSQL Setup
 -- Idempotent schema, strict classroom Row Level Security (RLS), and Storage
 -- Matches: classrooms, profiles, assessments, questions, attempts,
 --          resources, notices, doubt_threads, doubt_messages, discussion_messages
@@ -126,8 +126,8 @@ $$;
 CREATE TABLE IF NOT EXISTS public.developer_profile (
   id         INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
   full_name  TEXT NOT NULL DEFAULT 'Ankit',
-  headline   TEXT NOT NULL DEFAULT 'Full-Stack Developer & Architect of iPariksha',
-  bio        TEXT NOT NULL DEFAULT 'Builder of iPariksha — a batch-isolated classroom and assessment platform.',
+  headline   TEXT NOT NULL DEFAULT 'Developer · SARAS Education',
+  bio        TEXT NOT NULL DEFAULT 'Building SARAS Education.',
   avatar_url TEXT,
   links_json JSONB NOT NULL DEFAULT '[{"label":"Linktree","url":"https://linktr.ee/ankk11t"}]'::jsonb,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -1230,8 +1230,8 @@ INSERT INTO public.developer_profile (id, full_name, headline, bio, links_json)
 VALUES (
   1,
   'Ankit',
-  'Developer · iPariksha',
-  'Building iPariksha.',
+  'Developer · SARAS Education',
+  'Building SARAS Education.',
   '[{"label":"Linktree","url":"https://linktr.ee/ankk11t"}]'::jsonb
 )
 ON CONFLICT (id) DO NOTHING;

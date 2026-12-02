@@ -1266,25 +1266,14 @@
     const threads = db.doubt_threads.filter((t) => t.classroom_id === cls.id);
     const wrap = document.getElementById('adminDoubtsContainer');
 
-    wrap.innerHTML = threads.map((t) => {
-      const stuEmail = app.resolveStudentEmail(t);
-      const lastTeacherMsg = [...t.messages].reverse().find((m) => m.role === 'teacher' || m.role === 'master');
-      const mailHref = stuEmail
-        ? app.buildMailtoUrl(
-            stuEmail,
-            `[iPariksha Reply] ${t.subject}`,
-            lastTeacherMsg ? `${session.full_name}: ${lastTeacherMsg.body}` : `Hi ${t.student_name},\n\n`
-          )
-        : '';
-      return `
+    wrap.innerHTML = threads.map((t) => `
       <article class="doubt-card">
         <div class="doubt-card-head">
           <div>
             <span class="doubt-card-title">${app.esc(t.subject)}</span>
-            <span class="field-hint"> · Student: ${app.esc(t.student_name)}${stuEmail ? ` (${app.esc(stuEmail)})` : ''}</span>
+            <span class="field-hint"> · Student: ${app.esc(t.student_name)}</span>
           </div>
           <div class="inline-pair">
-            ${mailHref ? `<a href="${app.esc(mailHref)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm" title="Reply via email app">Email Student</a>` : ''}
             <span class="badge ${t.status === 'resolved' ? 'badge-open' : 'badge-urgent'}">${app.esc(t.status)}</span>
             <button type="button" class="btn btn-ghost btn-sm" data-toggle-doubt="${app.esc(t.id)}">
               ${t.status === 'resolved' ? 'Reopen' : 'Mark Resolved'}
@@ -1300,11 +1289,10 @@
         </div>
         <form class="doubt-reply-inline" data-admin-reply="${app.esc(t.id)}">
           <input type="text" placeholder="Write teacher reply..." required>
-          <button type="submit" class="btn btn-primary btn-sm">Reply &amp; Email</button>
+          <button type="submit" class="btn btn-primary btn-sm">Reply</button>
         </form>
       </article>
-    `;
-    }).join('') || '<p class="field-hint">No student doubts in this batch yet.</p>';
+    `).join('') || '<p class="field-hint">No student doubts in this batch yet.</p>';
 
     wrap.querySelectorAll('[data-toggle-doubt]').forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -1341,25 +1329,7 @@
         app.saveDB();
         renderAdminDoubts();
         app.renderAllViews();
-
-        const stuEmail = app.resolveStudentEmail(thread);
-        const teacherRec = db.teachers.find((t) => t.id === session.user_id);
-        const teacherEmail = session.email || (teacherRec && teacherRec.email) || '';
-        if (stuEmail) {
-          const sent = await app.sendDoubtEmailNotification({
-            direction: 'teacher_to_student',
-            toEmail: stuEmail,
-            replyToEmail: teacherEmail,
-            senderName: session.full_name,
-            recipientName: thread.student_name,
-            batchLabel: `${cls.location} · ${cls.batch_name}`,
-            subject: thread.subject,
-            body
-          });
-          app.showToast(sent.ok ? `Reply posted & emailed to ${stuEmail}.` : `Reply posted to ${thread.student_name}.`);
-        } else {
-          app.showToast('Teacher reply posted.');
-        }
+        app.showToast('Reply posted.');
       });
     });
   }
@@ -1372,10 +1342,10 @@
     if (!cls || !session) return;
 
     const settings = db.settings || { brand_tag: '', theme_preset: 'cobalt' };
-    document.getElementById('custBrandTag').value = settings.brand_tag || '';
+    document.getElementById('custBrandTag').value = cls.brand_tag || settings.brand_tag || '';
     document.getElementById('custBatchLocation').value = cls.location || '';
     document.getElementById('custBatchName').value = cls.batch_name || '';
-    document.getElementById('custThemeSelect').value = settings.theme_preset || 'cobalt';
+    document.getElementById('custThemeSelect').value = cls.theme_preset || settings.theme_preset || 'cobalt';
 
     document.getElementById('adminBatchCodeInput').value = cls.invite_code || '';
     document.getElementById('adminBatchPasswordInput').value = cls.batch_password || '';
@@ -1414,9 +1384,11 @@
       }).catch(() => {});
     }
 
-    db.settings = { ...(db.settings || {}), brand_tag: brandTag, theme_preset: theme };
     cls.location = loc;
     cls.batch_name = batchName;
+    cls.brand_tag = brandTag;
+    cls.theme_preset = theme;
+    db.settings = { ...(db.settings || {}), brand_tag: brandTag, theme_preset: theme };
 
     app.saveDB();
     app.populateLocationAndBatchDropdowns();
@@ -2014,11 +1986,8 @@
     const modal = document.getElementById('backendModal');
     const openBackendModal = () => {
       const cfg = loadLiveConfig() || {};
-      const db = app.getDB();
       document.getElementById('cfgSupabaseUrl').value = cfg.supabaseUrl || '';
       document.getElementById('cfgSupabaseAnonKey').value = cfg.supabaseAnonKey || '';
-      const whInp = document.getElementById('cfgDoubtWebhookUrl');
-      if (whInp) whInp.value = (db.settings && db.settings.doubt_webhook_url) || '';
       document.getElementById('backendStatusMsg').classList.add('hidden');
       modal.classList.remove('hidden');
     };
@@ -2043,13 +2012,8 @@
       e.preventDefault();
       const supabaseUrl = document.getElementById('cfgSupabaseUrl').value.trim();
       const supabaseAnonKey = document.getElementById('cfgSupabaseAnonKey').value.trim();
-      const webhookUrl = (document.getElementById('cfgDoubtWebhookUrl')?.value || '').trim();
       const remember = document.getElementById('cfgRememberDevice').checked;
       const statusEl = document.getElementById('backendStatusMsg');
-
-      const db = app.getDB();
-      db.settings = { ...(db.settings || {}), doubt_webhook_url: webhookUrl };
-      app.saveDB();
 
       if (!supabaseUrl || !supabaseAnonKey) {
         statusEl.textContent = 'Both URL and Anon Key are required.';

@@ -3,17 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>iPariksha — Classroom Learning &amp; Test Platform</title>
-  <meta name="description" content="iPariksha is a classroom learning and assessment platform featuring batch-isolated tests, DPPs, study materials, scheduled IST discussion shifts, and 1-on-1 teacher doubt resolution.">
+  <title>SARAS Education — Coaching &amp; Classroom Portal</title>
+  <meta name="description" content="SARAS Education connects local coaching and tuition centers with dedicated batches, batch codes, tests, DPPs, study materials, and student doubt support.">
   <meta name="theme-color" content="#0B1324">
 
   <meta property="og:type" content="website">
-  <meta property="og:title" content="iPariksha — Classroom Learning &amp; Test Platform">
-  <meta property="og:description" content="Batch-isolated tests, DPPs, study materials, scheduled IST chatrooms, and private 1-on-1 teacher doubt resolution.">
+  <meta property="og:title" content="SARAS Education — Coaching &amp; Classroom Portal">
+  <meta property="og:description" content="Dedicated batch portals for local coaching and tuition centers: timed tests, study materials, and student doubt support.">
   <meta property="og:image" content="images/classroom-preview.svg">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="iPariksha — Classroom Learning &amp; Test Platform">
-  <meta name="twitter:description" content="Batch-isolated tests, DPPs, study materials, scheduled IST chatrooms, and private 1-on-1 teacher doubt resolution.">
+  <meta name="twitter:title" content="SARAS Education — Coaching &amp; Classroom Portal">
+  <meta name="twitter:description" content="Dedicated batch portals for local coaching and tuition centers: timed tests, study materials, and student doubt support.">
 
   <link rel="icon" type="image/svg+xml" href="images/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -25,10 +25,10 @@
   {
     "@context": "https://schema.org",
     "@type": "WebApplication",
-    "name": "iPariksha",
+    "name": "SARAS Education",
     "applicationCategory": "EducationalApplication",
     "operatingSystem": "Web",
-    "description": "Classroom learning and test platform with batch access protection, timed assessments, downloadable study notes, scheduled IST chatrooms, and private teacher doubt threads."
+    "description": "Batch-isolated classroom and test platform for local coaching and tuition centers."
   }
   </script>
 </head>
@@ -39,8 +39,8 @@
   <header class="topbar" role="banner">
     <div class="topbar-inner">
       <div class="brand-group">
-        <a href="#top" class="brand-link" id="brandHomeBtn" aria-label="iPariksha Home">
-          <img src="images/logo.svg" alt="iPariksha" class="brand-logo" width="150" height="38">
+        <a href="#top" class="brand-link" id="brandHomeBtn" aria-label="SARAS Education Home">
+          <img src="images/logo.svg" alt="SARAS Education" class="brand-logo" width="186" height="36">
         </a>
         <span class="brand-custom-tag hidden" id="brandSubtitleTag"></span>
       </div>
@@ -74,9 +74,9 @@
             <button type="button" class="role-switch-btn" role="tab" aria-selected="false" data-login-role="teacher">Teacher Login</button>
           </div>
 
-          <h1 id="gateHeading" class="gate-title">Sign in to <span data-brand-name>iPariksha</span></h1>
+          <h1 id="gateHeading" class="gate-title">Sign in to <span data-brand-name>SARAS Education</span></h1>
           <p class="gate-lead" id="gateLeadCopy">
-            Choose your batch and sign in.
+            Sign in and join your tuition batch.
           </p>
 
           <form id="authForm" class="auth-form" novalidate>
@@ -148,11 +148,11 @@
 
                 <div class="form-row-2" id="batchDropdownRow">
                   <div class="field">
-                    <label for="locationSelect">Center Location</label>
+                    <label for="locationSelect">Coaching / Tuition Center</label>
                     <select id="locationSelect"></select>
                   </div>
                   <div class="field">
-                    <label for="batchSelect">Classroom Batch</label>
+                    <label for="batchSelect">Batch Name</label>
                     <select id="batchSelect"></select>
                   </div>
                 </div>
@@ -436,7 +436,7 @@
             <div class="chat-header">
               <div>
                 <h2 class="panel-title">Private Doubts</h2>
-                <p class="panel-sub" id="doubtRecipientHint">Only visible to you and your batch teacher.</p>
+                <p class="panel-sub">Only visible to you and your batch teacher.</p>
               </div>
             </div>
 
@@ -848,10 +848,10 @@
               <div class="form-row-2">
                 <div class="field">
                   <label for="masterTeacherEmail">Email (Optional)</label>
-                  <input type="email" id="masterTeacherEmail" placeholder="verma@ipariksha.in">
+                  <input type="email" id="masterTeacherEmail" placeholder="teacher@saraseducation.in">
                 </div>
                 <div class="field">
-                  <label for="masterTeacherScope">Batch Access</label>
+                  <label for="masterTeacherScope">Assign Tuition / Batch</label>
                   <select id="masterTeacherScope">
                     <option value="all">All Batches</option>
                   </select>
@@ -879,16 +879,16 @@
 
           <!-- Batches Manager -->
           <div class="panel-block">
-            <h3 class="panel-title">Batches</h3>
+            <h3 class="panel-title">Coaching Centers &amp; Batches</h3>
             <form id="masterCreateBatchForm" class="auth-form">
               <div class="form-row-2">
                 <div class="field">
-                  <label for="masterBatchLocation">Center Location</label>
-                  <input type="text" id="masterBatchLocation" placeholder="e.g. Kota Center" required>
+                  <label for="masterBatchLocation">Tuition / Coaching Name</label>
+                  <input type="text" id="masterBatchLocation" placeholder="e.g. Sharma Tuition" required>
                 </div>
                 <div class="field">
                   <label for="masterBatchName">Batch Name</label>
-                  <input type="text" id="masterBatchName" placeholder="e.g. Batch C · Morning" required>
+                  <input type="text" id="masterBatchName" placeholder="e.g. Class 12 · Morning" required>
                 </div>
               </div>
               <div class="form-row-2">
@@ -1263,10 +1263,6 @@
           <label for="cfgSupabaseAnonKey">Supabase Anon Key</label>
           <input type="password" id="cfgSupabaseAnonKey" placeholder="Paste anon key">
         </div>
-        <div class="field">
-          <label for="cfgDoubtWebhookUrl">Doubt Email Webhook URL (Optional)</label>
-          <input type="url" id="cfgDoubtWebhookUrl" placeholder="Default: Vercel /api/send-doubt-email">
-        </div>
         <label class="checkbox-row">
           <input type="checkbox" id="cfgRememberDevice">
           <span>Remember on this browser</span>
@@ -1286,7 +1282,7 @@
   <footer class="site-footer" role="contentinfo">
     <div class="footer-inner">
       <div class="footer-left">
-        <strong>iPariksha</strong>
+        <strong>SARAS Education</strong> · Coaching &amp; Classroom Portal
       </div>
       <div class="footer-right footer-actions">
         <button type="button" class="btn btn-ghost btn-sm" id="openMasterLoginBtn">Master Admin</button>

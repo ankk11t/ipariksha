@@ -1,7 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 186 48" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 248 48" fill="none">
   <rect x="2" y="4" width="40" height="40" rx="8" fill="#0B1324"/>
-  <path d="M13 14H24.5C28.6421 14 32 17.3579 32 21.5C32 25.6421 28.6421 29 24.5 29H18.5V34H13V14Z" fill="#FFFFFF"/>
-  <path d="M18.5 18.8V24.2H24.2C25.8569 24.2 27.2 22.9912 27.2 21.5C27.2 20.0088 25.8569 18.8 24.2 18.8H18.5Z" fill="#0B1324"/>
-  <circle cx="34" cy="34" r="4.5" fill="#EA580C"/>
-  <text x="54" y="31" fill="#0B1324" font-family="system-ui, -apple-system, sans-serif" font-size="24" font-weight="700" letter-spacing="-0.03em">iPariksha</text>
+  <path d="M29.5 16.5C29.5 14.3 27.1 12.8 22.8 12.8C17.9 12.8 14.5 15.1 14.5 18.6C14.5 22.4 18.2 23.8 22.4 24.7C26.1 25.5 27.8 26.3 27.8 28.4C27.8 30.3 25.7 31.6 22.1 31.6C18.6 31.6 16.3 30.3 15.6 28.1L11.8 29.8C13.0 33.4 16.8 35.4 22.1 35.4C28.1 35.4 31.9 32.6 31.9 28.1C31.9 24.1 28.5 22.4 23.6 21.3C19.9 20.5 18.5 19.8 18.5 18.2C18.5 16.8 20.1 15.8 22.8 15.8C25.3 15.8 27.0 16.7 27.6 18.1L29.5 16.5Z" fill="#FFFFFF"/>
+  <circle cx="35" cy="35" r="4.5" fill="#EA580C"/>
+  <text x="54" y="29" fill="#0B1324" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="700" letter-spacing="-0.03em">SARAS Education</text>
 </svg>
