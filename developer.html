@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Know Your Developer — iPariksha</title>
+  <meta name="description" content="Meet the developer behind iPariksha — profile, bio, and links.">
+  <link rel="icon" type="image/svg+xml" href="images/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar" role="banner">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <a href="index.html" class="brand-link" aria-label="Back to iPariksha">
+          <img src="images/logo.svg" alt="iPariksha" class="brand-logo" width="150" height="38">
+        </a>
+      </div>
+      <div class="topbar-status">
+        <a href="index.html" class="btn btn-secondary btn-sm">Back to iPariksha</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-container">
+    <section class="dev-profile-shell" aria-labelledby="devPageHeading">
+      <div class="dev-profile-card">
+        <div class="dev-hero-row">
+          <img id="devAvatarImg" src="images/default-avatar.svg" alt="Developer photo" class="dev-avatar-lg" width="120" height="120">
+          <div class="dev-hero-info">
+            <span class="mono-tag mono-tag-accent">KNOW YOUR DEVELOPER</span>
+            <h1 id="devPageHeading" class="dev-name">Ankit</h1>
+            <p id="devHeadline" class="dev-headline">Developer · iPariksha</p>
+          </div>
+        </div>
+
+        <div class="dev-bio-section">
+          <h2>About</h2>
+          <p id="devBio" class="dev-bio-copy">Building iPariksha.</p>
+        </div>
+
+        <div class="dev-links-section">
+          <h2>Links</h2>
+          <div id="devLinksWrap" class="dev-links-grid"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer" role="contentinfo">
+    <div class="footer-inner">
+      <div class="footer-left">
+        <strong>iPariksha</strong>
+      </div>
+      <div class="footer-right">
+        <a href="index.html">Back to Home</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="supabase-client.js"></script>
+  <script>
+    (async function () {
+      const STORAGE_KEY = 'ipariksha_classroom_data_v5';
+      let dev = {
+        full_name: 'Ankit',
+        headline: 'Developer · iPariksha',
+        bio: 'Building iPariksha.',
+        avatar_url: '',
+        links: [{ label: 'Linktree', url: 'https://linktr.ee/ankk11t' }]
+      };
+
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.developer_profile) {
+            dev = { ...dev, ...parsed.developer_profile };
+          }
+          if (parsed && parsed.settings && parsed.settings.theme_preset && parsed.settings.theme_preset !== 'cobalt') {
+            document.body.setAttribute('data-theme', parsed.settings.theme_preset);
+          }
+        }
+      } catch (_) {}
+
+      if (window.iParikshaSupabase && window.iParikshaSupabase.isEnabled()) {
+        try {
+          const remote = await window.iParikshaSupabase.fetchDeveloperProfile();
+          if (remote) {
+            let parsedLinks = remote.links_json;
+            if (typeof parsedLinks === 'string') {
+              try { parsedLinks = JSON.parse(parsedLinks); } catch (_) { parsedLinks = null; }
+            }
+            dev = {
+              full_name: remote.full_name || dev.full_name,
+              headline: remote.headline || dev.headline,
+              bio: remote.bio || dev.bio,
+              avatar_url: remote.avatar_url || dev.avatar_url,
+              links: Array.isArray(parsedLinks) ? parsedLinks : dev.links
+            };
+          }
+        } catch (_) {}
+      }
+
+      document.getElementById('devPageHeading').textContent = dev.full_name;
+      document.getElementById('devHeadline').textContent = dev.headline;
+      document.getElementById('devBio').textContent = dev.bio;
+      document.getElementById('devAvatarImg').src = dev.avatar_url || 'images/default-avatar.svg';
+      document.getElementById('devAvatarImg').alt = `${dev.full_name} photo`;
+
+      const linksWrap = document.getElementById('devLinksWrap');
+      linksWrap.innerHTML = '';
+      const validLinks = (dev.links || []).filter((lnk) => lnk && lnk.url);
+      if (!validLinks.length) {
+        const empty = document.createElement('p');
+        empty.className = 'field-hint';
+        empty.textContent = 'No links added yet.';
+        linksWrap.appendChild(empty);
+      } else {
+        validLinks.forEach((lnk) => {
+          const a = document.createElement('a');
+          a.href = lnk.url;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.className = 'btn btn-primary';
+          a.textContent = lnk.label || lnk.url;
+          linksWrap.appendChild(a);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

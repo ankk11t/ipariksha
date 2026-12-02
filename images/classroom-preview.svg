@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" fill="none">
+  <rect width="640" height="360" rx="8" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <!-- Top Exam Header -->
+  <rect x="20" y="18" width="600" height="42" rx="6" fill="#0B1324"/>
+  <circle cx="40" cy="39" r="5" fill="#EA580C"/>
+  <text x="54" y="43" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="700">Physics Mock Test · Live Exam Screen</text>
+  <rect x="496" y="27" width="108" height="24" rx="4" fill="#1D4ED8"/>
+  <text x="550" y="43" text-anchor="middle" fill="#FFFFFF" font-family="monospace" font-size="12" font-weight="600">TIME 18:45</text>
+
+  <!-- Left Question Canvas -->
+  <rect x="20" y="74" width="388" height="266" rx="6" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <text x="38" y="100" fill="#1D4ED8" font-family="monospace" font-size="11" font-weight="700">QUESTION 1 OF 20 · +4 / -1</text>
+  <text x="38" y="124" fill="#0F172A" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="600">Electric potential at midpoint of +q and -q is:</text>
+
+  <rect x="38" y="144" width="350" height="38" rx="5" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="54" y="168" fill="#334155" font-family="system-ui, -apple-system, sans-serif" font-size="12.5" font-weight="500">A.  2kq / d</text>
+
+  <rect x="38" y="192" width="350" height="38" rx="5" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.8"/>
+  <circle cx="56" cy="211" r="6" fill="#1D4ED8"/>
+  <text x="72" y="216" fill="#0F172A" font-family="system-ui, -apple-system, sans-serif" font-size="12.5" font-weight="700">B.  Zero (Selected)</text>
+
+  <rect x="38" y="240" width="350" height="38" rx="5" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="54" y="264" fill="#334155" font-family="system-ui, -apple-system, sans-serif" font-size="12.5" font-weight="500">C.  kq / d²</text>
+
+  <rect x="272" y="292" width="116" height="32" rx="5" fill="#1D4ED8"/>
+  <text x="330" y="312" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600">Save &amp; Next</text>
+
+  <!-- Right Question Palette -->
+  <rect x="424" y="74" width="196" height="266" rx="6" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <text x="440" y="100" fill="#0F172A" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="700">Question Palette</text>
+  <g transform="translate(440, 118)">
+    <rect x="0" y="0" width="34" height="32" rx="4" fill="#15803D"/>
+    <text x="17" y="20" text-anchor="middle" fill="#FFFFFF" font-family="monospace" font-size="12" font-weight="700">1</text>
+    <rect x="42" y="0" width="34" height="32" rx="4" fill="#15803D"/>
+    <text x="59" y="20" text-anchor="middle" fill="#FFFFFF" font-family="monospace" font-size="12" font-weight="700">2</text>
+    <rect x="84" y="0" width="34" height="32" rx="4" fill="#EA580C"/>
+    <text x="101" y="20" text-anchor="middle" fill="#FFFFFF" font-family="monospace" font-size="12" font-weight="700">3</text>
+    <rect x="126" y="0" width="34" height="32" rx="4" fill="#1D4ED8"/>
+    <text x="143" y="20" text-anchor="middle" fill="#FFFFFF" font-family="monospace" font-size="12" font-weight="700">4</text>
+
+    <rect x="0" y="42" width="34" height="32" rx="4" fill="#F1F5F9" stroke="#CBD5E1"/>
+    <text x="17" y="62" text-anchor="middle" fill="#475569" font-family="monospace" font-size="12" font-weight="600">5</text>
+    <rect x="42" y="42" width="34" height="32" rx="4" fill="#F1F5F9" stroke="#CBD5E1"/>
+    <text x="59" y="62" text-anchor="middle" fill="#475569" font-family="monospace" font-size="12" font-weight="600">6</text>
+    <rect x="84" y="42" width="34" height="32" rx="4" fill="#6D28D9"/>
+    <text x="101" y="62" text-anchor="middle" fill="#FFFFFF" font-family="monospace" font-size="12" font-weight="700">7</text>
+    <rect x="126" y="42" width="34" height="32" rx="4" fill="#F1F5F9" stroke="#CBD5E1"/>
+    <text x="143" y="62" text-anchor="middle" fill="#475569" font-family="monospace" font-size="12" font-weight="600">8</text>
+  </g>
+
+  <text x="440" y="220" fill="#475569" font-family="system-ui, -apple-system, sans-serif" font-size="11">Green: Answered · Purple: Marked</text>
+  <text x="440" y="236" fill="#475569" font-family="system-ui, -apple-system, sans-serif" font-size="11">Orange: Skipped · Grey: Unvisited</text>
+
+  <rect x="440" y="286" width="164" height="36" rx="5" fill="#C2410C"/>
+  <text x="522" y="309" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="12.5" font-weight="700">Submit Test</text>
+</svg>

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 186 48" fill="none">
+  <rect x="2" y="4" width="40" height="40" rx="8" fill="#0B1324"/>
+  <path d="M13 14H24.5C28.6421 14 32 17.3579 32 21.5C32 25.6421 28.6421 29 24.5 29H18.5V34H13V14Z" fill="#FFFFFF"/>
+  <path d="M18.5 18.8V24.2H24.2C25.8569 24.2 27.2 22.9912 27.2 21.5C27.2 20.0088 25.8569 18.8 24.2 18.8H18.5Z" fill="#0B1324"/>
+  <circle cx="34" cy="34" r="4.5" fill="#EA580C"/>
+  <text x="54" y="31" fill="#0B1324" font-family="system-ui, -apple-system, sans-serif" font-size="24" font-weight="700" letter-spacing="-0.03em">iPariksha</text>
+</svg>
